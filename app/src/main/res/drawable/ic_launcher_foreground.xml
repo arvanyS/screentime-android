@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hourglass inside a shield -->
+    <path
+        android:fillColor="#33FFFFFF"
+        android:pathData="M54,26 L76,34 L76,52 C76,66 66,77 54,82 C42,77 32,66 32,52 L32,34 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M44,38 L64,38 L64,42 C64,47 60,50 57,54 C60,58 64,61 64,66 L64,70 L44,70 L44,66 C44,61 48,58 51,54 C48,50 44,47 44,42 Z" />
+    <path
+        android:fillColor="#FF2B3BC9"
+        android:pathData="M47.5,41 L60.5,41 C60.3,45 56.5,47.5 54,50.5 C51.5,47.5 47.7,45 47.5,41 Z" />
+    <path
+        android:fillColor="#FF2B3BC9"
+        android:pathData="M54,60 C56.5,62 60.3,64 60.5,67 L47.5,67 C47.7,64 51.5,62 54,60 Z" />
+</vector>

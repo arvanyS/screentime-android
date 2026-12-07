@@ -1,0 +1,277 @@
+package com.mctech.screentime.ui.rule
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.mctech.screentime.R
+import com.mctech.screentime.core.TimeUtil
+import com.mctech.screentime.data.AppRule
+import com.mctech.screentime.data.MinuteRange
+import com.mctech.screentime.data.Ranges
+import com.mctech.screentime.domain.RuleEngine
+import com.mctech.screentime.graph
+import com.mctech.screentime.ui.LocalGuard
+import com.mctech.screentime.ui.Routes
+import com.mctech.screentime.ui.components.AppIcon
+import com.mctech.screentime.ui.components.ChallengeEditor
+import com.mctech.screentime.ui.components.CheckRow
+import com.mctech.screentime.ui.components.DayChips
+import com.mctech.screentime.ui.components.NumberBox
+import com.mctech.screentime.ui.components.SectionCard
+import kotlinx.coroutines.launch
+
+/**
+ * Rule editor without a save button: every change is stored right away.
+ * Changes that loosen the rule (compared with how it was when the screen opened) first ask for
+ * the app's own challenge; once solved, the rest of this editing session is free.
+ * Cancelling the challenge rolls the change back.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RuleEditorScreen(pkg: String, nav: NavController) {
+    val ctx = LocalContext.current
+    val g = ctx.graph
+    val guard = LocalGuard.current
+    val label = remember(pkg) { g.appInfo.label(pkg) }
+    val barcodes by g.guard.barcodes.collectAsStateWithLifecycle(emptyList())
+
+    var baseline by remember { mutableStateOf<AppRule?>(null) }
+    var saved by remember { mutableStateOf<AppRule?>(null) }
+    var rule by remember { mutableStateOf<AppRule?>(null) }
+    var isNew by remember { mutableStateOf(false) }
+    var unlocked by remember { mutableStateOf(false) }
+    var rev by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pkg) {
+        val existing = g.rules.get(pkg)
+        baseline = existing
+        isNew = existing == null
+        val initial = existing ?: AppRule(packageName = pkg, dailyLimitMin = 60)
+        if (existing == null) g.rules.save(initial)
+        saved = initial
+        rule = initial
+    }
+    val r = rule ?: return
+
+    fun persist(new: AppRule) {
+        saved = new
+        g.ioScope.launch { g.rules.save(new) }
+    }
+
+    fun update(new: AppRule) {
+        if (new == rule) return
+        rule = new
+        val base = baseline
+        if (!unlocked && base != null && RuleEngine.isLooser(base, new)) {
+            val rollback = saved
+            guard.challenge(
+                ctx.getString(R.string.challenge_title_loosen, label), base.challenge,
+                onSolved = { unlocked = true; persist(new) },
+                onCancel = { rule = rollback; rev++ },
+            )
+        } else persist(new)
+    }
+
+    fun delete() {
+        val base = baseline
+        val go = {
+            g.ioScope.launch { g.rules.delete(pkg) }
+            nav.popBackStack()
+        }
+        if (!unlocked && base != null && RuleEngine.isLooser(base, null)) {
+            guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { go() }, {})
+        } else go()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (isNew) stringResource(R.string.rule_new) else stringResource(R.string.rule_edit)) },
+                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
+                actions = {
+                    IconButton(onClick = { nav.navigate(Routes.appStats(pkg)) }) { Icon(Icons.Rounded.BarChart, null) }
+                    IconButton(onClick = { delete() }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+                },
+            )
+        },
+    ) { pad ->
+        Column(
+            Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(pkg, 52.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(checked = r.enabled, onCheckedChange = { update(r.copy(enabled = it)) })
+            }
+
+            Column(Modifier.alpha(if (r.enabled) 1f else 0.6f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionCard(stringResource(R.string.rule_time_limit), Icons.Rounded.Timer) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DurationBox(
+                            stringResource(R.string.rule_daily_limit), r.dailyLimitMin, defaultMin = 60, maxHours = 23, syncKey = rev,
+                        ) { update(r.copy(dailyLimitMin = it)) }
+                        DurationBox(
+                            stringResource(R.string.rule_weekly_limit), r.weeklyLimitMin, defaultMin = 7 * 60, maxHours = 167, syncKey = rev,
+                        ) { update(r.copy(weeklyLimitMin = it)) }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    CheckRow(stringResource(R.string.rule_forbidden), r.blockEnabled, {
+                        update(r.copy(blockEnabled = it, blockRanges = if (it && r.blockRanges.isEmpty()) listOf(MinuteRange(23 * 60, 7 * 60)) else r.blockRanges))
+                    }, bold = true)
+                    if (r.blockEnabled) {
+                        ForbiddenClock(
+                            r.blockRanges,
+                            onAdd = { update(r.copy(blockRanges = Ranges.add(r.blockRanges, it))) },
+                            onRemove = { rm -> update(r.copy(blockRanges = r.blockRanges - rm)) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        )
+                        RangeChips(r.blockRanges) { rm -> update(r.copy(blockRanges = r.blockRanges - rm)) }
+                        Text(
+                            stringResource(R.string.rule_forbidden_hint), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DayChips(r.blockDays) { update(r.copy(blockDays = it)) }
+                    }
+                }
+
+                SectionCard(stringResource(R.string.rule_launch_limit), Icons.Rounded.TouchApp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CountBox(stringResource(R.string.rule_daily_launches), r.dailyLaunches, 10, 999, rev) { update(r.copy(dailyLaunches = it)) }
+                        CountBox(stringResource(R.string.rule_weekly_launches), r.weeklyLaunches, 50, 9999, rev) { update(r.copy(weeklyLaunches = it)) }
+                    }
+                }
+
+                SectionCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension) {
+                    Text(stringResource(R.string.rule_challenges_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ChallengeEditor(r.challenge, barcodes.size, { update(r.copy(challenge = it)) }) { nav.navigate(Routes.BARCODES) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.InnerBox(title: String, checked: Boolean, onCheck: (Boolean) -> Unit, content: @Composable () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.weight(1f),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CheckRow(title, checked, onCheck)
+            content()
+        }
+    }
+}
+
+/** Daily / weekly time limit: round checkbox + hours : minutes boxes. */
+@Composable
+private fun RowScope.DurationBox(
+    title: String,
+    minutes: Int?,
+    defaultMin: Int,
+    maxHours: Int,
+    syncKey: Any,
+    onChange: (Int?) -> Unit,
+) {
+    val on = minutes != null
+    val v = minutes ?: defaultMin
+    InnerBox(title, on, { onChange(if (it) defaultMin else null) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NumberBox(v / 60, { h -> onChange(h * 60 + v % 60) }, max = maxHours, enabled = on, syncKey = syncKey, modifier = Modifier.weight(1f))
+            Text(":", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            NumberBox(v % 60, { m -> onChange(v / 60 * 60 + m) }, max = 59, enabled = on, pad2 = true, syncKey = syncKey, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Daily / weekly launch limit: round checkbox + one number box. */
+@Composable
+private fun RowScope.CountBox(title: String, value: Int?, default: Int, max: Int, syncKey: Any, onChange: (Int?) -> Unit) {
+    val on = value != null
+    InnerBox(title, on, { onChange(if (it) default else null) }) {
+        NumberBox(value ?: default, { onChange(it) }, max = max, min = 1, enabled = on, syncKey = syncKey, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RangeChips(ranges: List<MinuteRange>, onRemove: (MinuteRange) -> Unit) {
+    if (ranges.isEmpty()) {
+        Text(stringResource(R.string.rule_forbidden_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ranges.forEach { rg ->
+            Surface(
+                onClick = { onRemove(rg) },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${TimeUtil.formatClock(rg.start)} – ${if (rg.end == 0 || rg.end == 1440) "24:00" else TimeUtil.formatClock(rg.end)}",
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.Close, null, Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}

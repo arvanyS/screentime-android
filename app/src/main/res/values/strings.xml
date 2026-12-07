@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Screen Time</string>
+    <string name="accessibility_label">Screen Time Guard</string>
+    <string name="accessibility_description">Screen Time uses this service only to detect which app is in the foreground so it can enforce the limits you set, and (in strict mode) to stop the protection from being switched off. No screen content is collected or sent anywhere.</string>
+
+    <string-array name="weekdays_short">
+        <item>Mo</item><item>Tu</item><item>We</item><item>Th</item><item>Fr</item><item>Sa</item><item>Su</item>
+    </string-array>
+
+    <!-- Formats -->
+    <string name="fmt_minutes">%d min</string>
+    <string name="fmt_hours">%d h</string>
+    <string name="fmt_hours_minutes">%1$d h %2$d min</string>
+    <string name="fmt_less_than_minute">&lt;1 min</string>
+    <string name="fmt_seconds">%d s</string>
+
+    <!-- Common -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="enable">Enable</string>
+    <string name="check">Check</string>
+    <string name="grant">Grant</string>
+    <string name="fix">Fix</string>
+    <string name="search">Search apps</string>
+    <string name="system">System</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="easy">Easy</string>
+    <string name="medium">Medium</string>
+    <string name="hard">Hard</string>
+    <string name="short_">Short</string>
+    <string name="long_">Long</string>
+    <string name="hours">Hours</string>
+    <string name="minutes">Minutes</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="this_week">This week</string>
+    <string name="required">Required</string>
+    <string name="recommended">Recommended</string>
+    <string name="open_settings">Open settings</string>
+    <string name="mark_done">I did it</string>
+    <string name="mark_undone">Undo</string>
+    <string name="all_day">All day</string>
+    <string name="days_every">Every day</string>
+    <string name="days_weekdays">Weekdays</string>
+    <string name="days_weekend">Weekend</string>
+    <string name="days_none">No days selected</string>
+
+    <!-- Tabs -->
+    <string name="tab_limits">Limits</string>
+    <string name="tab_stats">Statistics</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Home -->
+    <string name="add_app">Add app</string>
+    <string name="home_today">Screen time today</string>
+    <string name="home_used_today">Today: %s</string>
+    <string name="home_launches">%d opens</string>
+    <string name="home_empty_title">No limits yet</string>
+    <string name="home_empty_text">Pick the apps that take too much of your time and set daily limits, opening limits or forbidden times.</string>
+    <string name="home_not_ready_title">Protection is not running</string>
+    <string name="home_not_ready_text">Usage access and the accessibility service are required.</string>
+    <string name="status_ok">Active</string>
+    <string name="status_left">%s left</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_unlocked">Unlocked today</string>
+    <string name="short_schedule">Forbidden now</string>
+    <string name="short_time">Time is up</string>
+    <string name="short_launches">No opens left</string>
+
+    <!-- Picker -->
+    <string name="picker_title">Choose an app</string>
+    <string name="picker_limited">Limited</string>
+
+    <!-- Rule editor -->
+    <string name="rule_new">New limit</string>
+    <string name="rule_edit">Edit limit</string>
+    <string name="rule_time_limit">Screen time</string>
+    <string name="rule_daily_limit">Daily limit</string>
+    <string name="rule_weekly_limit">Weekly limit</string>
+    <string name="rule_launch_limit">Opening limit</string>
+    <string name="rule_daily_launches">Daily opens</string>
+    <string name="rule_weekly_launches">Weekly opens</string>
+    <string name="rule_challenges">Challenges</string>
+    <string name="rule_challenges_hint">To get past the limit you will have to complete all of these.</string>
+
+    <!-- Challenge editor -->
+    <string name="ch_math">Math questions</string>
+    <string name="ch_question_count">Questions</string>
+    <string name="ch_text">Typing</string>
+    <string name="ch_text_count">Texts</string>
+    <string name="ch_walk">Walking</string>
+    <string name="ch_steps">Steps</string>
+    <string name="ch_barcode">Scan a barcode</string>
+    <string name="ch_barcode_count">%d barcodes registered</string>
+    <string name="ch_barcode_none">Register a barcode first</string>
+    <string name="ch_none_warning">No challenge selected: unlocking will only need a 10 second wait.</string>
+    <string name="manage_barcodes">Manage barcodes</string>
+
+    <!-- Block screen -->
+    <string name="block_title">%s is locked</string>
+    <string name="block_home">Back to home screen</string>
+    <string name="block_unlock_today">Unlock for today (challenge)</string>
+    <string name="block_extra_time">Get +%1$d min (challenge) · %2$d left</string>
+    <string name="block_extra_launch">Get +1 open (challenge) · %d left</string>
+    <string name="block_extra_none">You have used all extra time for today.</string>
+    <string name="reason_schedule">This app is forbidden at this time.</string>
+    <string name="reason_daily_time">You have used up today\'s screen time for this app.</string>
+    <string name="reason_weekly_time">You have used up this week\'s screen time for this app.</string>
+    <string name="reason_daily_launches">You have opened this app as often as allowed today.</string>
+    <string name="reason_weekly_launches">You have opened this app as often as allowed this week.</string>
+    <string name="toast_blocked">%s is locked by Screen Time</string>
+    <string name="protect_title">Protected setting</string>
+    <string name="protect_message">Strict mode protects the settings that could switch Screen Time off. Solve the protection challenge to get 3 minutes of access.</string>
+    <string name="protect_back">Go back</string>
+    <string name="protect_solve">Solve the challenge</string>
+    <string name="protection_pass_granted">Protected settings are unlocked for 3 minutes.</string>
+
+    <!-- Challenges -->
+    <string name="challenge_title_unlock">Unlock %s</string>
+    <string name="challenge_title_protection">Protection challenge</string>
+    <string name="challenge_progress">Task %1$d / %2$d</string>
+    <string name="challenge_confirm_text">Do you really need this app right now? Take a breath.</string>
+    <string name="challenge_wait">Wait %d s</string>
+    <string name="challenge_confirm">Yes, continue</string>
+    <string name="math_title">Question %1$d / %2$d</string>
+    <string name="math_answer">Your answer</string>
+    <string name="math_wrong">Wrong answer, here is a new question.</string>
+    <string name="text_title">Type the text (%1$d / %2$d)</string>
+    <string name="text_type_here">Type here</string>
+    <string name="text_no_paste">Pasting and suggestions are not allowed, type it yourself.</string>
+    <string name="walk_title">Walk %d steps</string>
+    <string name="walk_hint">Keep the screen on and walk normally with the phone in your hand.</string>
+    <string name="barcode_scan_title">Scan one of your registered barcodes</string>
+    <string name="barcode_not_registered">This barcode is not registered.</string>
+    <string name="camera_needed">Camera permission is needed to scan barcodes.</string>
+
+    <!-- Barcodes -->
+    <string name="barcode_add">Add barcode</string>
+    <string name="barcode_hint">Register barcodes of products in your home (ideally in another room). Only a one-way hash is stored, never the number itself.</string>
+    <string name="barcode_empty">No barcodes registered yet.</string>
+    <string name="barcode_scanned">Barcode scanned – give it a name</string>
+    <string name="barcode_name">Name (e.g. Kitchen – olive oil)</string>
+    <string name="barcode_default_name">Product %d</string>
+    <string name="barcode_saved">Barcode saved</string>
+    <string name="barcode_exists">This barcode is already registered</string>
+
+    <!-- Stats -->
+    <string name="period_day">Day</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Month</string>
+    <string name="stats_total">Total screen time</string>
+    <string name="stats_less_than_prev">%d%% less than the previous period</string>
+    <string name="stats_more_than_prev">%d%% more than the previous period</string>
+    <string name="stats_daily_avg">Daily avg.</string>
+    <string name="stats_unlocks">Unlocks</string>
+    <string name="stats_launches">Opens</string>
+    <string name="stats_by_hour">By hour</string>
+    <string name="stats_by_day">By day</string>
+    <string name="stats_heatmap">When do you use your phone?</string>
+    <string name="stats_heatmap_hint">Darker cells mean more screen time at that hour.</string>
+    <string name="stats_discipline">Discipline</string>
+    <string name="stats_streak">%d day streak without extra time</string>
+    <string name="stats_blocked">Blocked</string>
+    <string name="stats_extra">Extra time</string>
+    <string name="stats_unlocked">Unlocked</string>
+    <string name="stats_solved">Solved</string>
+    <string name="stats_gave_up">Gave up</string>
+    <string name="stats_steps_total">Steps walked</string>
+    <string name="stats_protection_hits">Protected settings were intercepted %d times.</string>
+    <string name="stats_apps">Apps</string>
+    <string name="stats_app_launches">%d opens</string>
+    <string name="stats_no_data">No usage data for this period.</string>
+    <string name="app_stats_limited">Has a limit</string>
+    <string name="app_stats_not_limited">No limit</string>
+    <string name="app_stats_7d">Last 7 days</string>
+    <string name="app_stats_avg">Daily avg. (30 d)</string>
+    <string name="app_stats_launches30">Opens (30 d)</string>
+    <string name="app_stats_session">Avg. session</string>
+    <string name="app_stats_last14">Last 14 days</string>
+    <string name="app_stats_30d_note">Counts for the last 30 days.</string>
+
+    <!-- Settings -->
+    <string name="set_appearance">Appearance</string>
+    <string name="set_theme">Theme</string>
+    <string name="set_language">Language</string>
+    <string name="set_notifications">Notifications</string>
+    <string name="set_warn_before">Warn me before time runs out</string>
+    <string name="set_live_countdown">Live countdown</string>
+    <string name="set_live_countdown_hint">Shows the remaining time in the notification while a limited app is open</string>
+    <string name="set_launch_warning">Warn about the last opens</string>
+    <string name="set_extra_time">Extra time</string>
+    <string name="set_extra_enabled">Give extra time instead of unlocking</string>
+    <string name="set_extra_on_hint">Solving the challenge adds a little time (or one more open).</string>
+    <string name="set_extra_off_hint">Solving the challenge unlocks the app for the rest of the day.</string>
+    <string name="set_extra_amount">Extra time per challenge</string>
+    <string name="set_extra_max">Per app per day</string>
+    <string name="set_extra_escalate">Harder every time</string>
+    <string name="set_extra_escalate_hint">Each extra request multiplies the challenge</string>
+    <string name="set_launch_grace">Open tolerance</string>
+    <string name="set_launch_grace_hint">Coming back to an app within this time is not counted as a new open.</string>
+    <string name="set_protection">Protection</string>
+    <string name="set_strict">Hard to remove (strict mode)</string>
+    <string name="set_strict_hint">Blocks the settings screens that could disable Screen Time (app info, uninstall, accessibility, date &amp; time).</string>
+    <string name="set_protection_challenge">Protection challenge</string>
+    <string name="protection_challenge_hint">This challenge is asked when you loosen a limit, change protected settings or open a protected system screen in strict mode.</string>
+    <string name="strict_dialog_title">Enable strict mode?</string>
+    <string name="strict_dialog_text">Screen Time will block its own app info page, uninstall dialogs, the accessibility / usage access pages and date &amp; time settings. Turning strict mode off requires the protection challenge.</string>
+    <string name="set_privacy">Privacy</string>
+    <string name="set_hide_icon">Hide from home screen</string>
+    <string name="set_hide_icon_hint">Open Screen Time from the Quick Settings tile or its notification.</string>
+    <string name="set_hide_icon_need_tile">Add the Quick Settings tile first, so you can still open the app.</string>
+    <string name="set_add_tile">Add Quick Settings tile</string>
+    <string name="set_tile_manual">Or: pull down Quick Settings → edit (pencil) → drag the Screen Time tile in.</string>
+    <string name="set_barcodes">Barcodes</string>
+    <string name="set_backup">Backup</string>
+    <string name="set_include_stats">Include statistics</string>
+    <string name="set_export">Export</string>
+    <string name="set_import">Import</string>
+    <string name="import_dialog_title">Import backup?</string>
+    <string name="import_dialog_text">Your current limits, barcodes and settings will be replaced by the backup.</string>
+    <string name="backup_exported">Backup saved</string>
+    <string name="backup_failed">Backup failed</string>
+    <string name="backup_imported">Imported %d limits</string>
+    <string name="backup_invalid">This is not a valid Screen Time backup</string>
+    <string name="set_permissions">Permissions</string>
+    <string name="set_permissions_open">Check permissions</string>
+    <string name="set_version">Version %s</string>
+
+    <!-- Setup / permissions -->
+    <string name="setup_welcome">Welcome to Screen Time</string>
+    <string name="setup_intro">A few permissions are needed so Screen Time can see which app is open and lock it when your limit is reached.</string>
+    <string name="setup_finish">Get started</string>
+    <string name="setup_required_hint">Usage access and the accessibility service are required to continue.</string>
+    <string name="perm_usage">Usage access</string>
+    <string name="perm_usage_desc">Reads how long each app was used. Find Screen Time in the list and allow it.</string>
+    <string name="perm_access">Accessibility service</string>
+    <string name="perm_access_desc">Detects the app in the foreground and shows the lock screen. Open Installed apps → Screen Time Guard → turn it on.</string>
+    <string name="perm_restricted_hint">If the switch is greyed out (“Restricted setting”), open App info → ⋮ menu → “Allow restricted settings”, then try again.</string>
+    <string name="perm_open_app_info">Open App info</string>
+    <string name="perm_notif">Notifications</string>
+    <string name="perm_notif_desc">Warnings before time runs out and the live countdown.</string>
+    <string name="perm_battery">No battery restrictions</string>
+    <string name="perm_battery_desc">Stops the system from killing the protection in the background.</string>
+    <string name="perm_xiaomi_title">Xiaomi / HyperOS</string>
+    <string name="perm_autostart">Autostart</string>
+    <string name="perm_autostart_desc">HyperOS stops background services unless autostart is allowed. Enable it for Screen Time.</string>
+    <string name="perm_popup">Open new windows while running in the background</string>
+    <string name="perm_popup_desc">Needed to open the challenge screen. In “Other permissions” allow “Open new windows while running in the background” and “Display pop-up windows”.</string>
+    <string name="perm_lock_recents">Tip: open Recent apps, long-press Screen Time and tap the lock icon so HyperOS never closes it.</string>
+
+    <!-- Notifications -->
+    <string name="channel_status">Status and countdown</string>
+    <string name="channel_warnings">Time warnings</string>
+    <string name="channel_alerts">Protection alerts</string>
+    <string name="channel_summary">Weekly summary</string>
+    <string name="status_title">Screen Time is protecting you</string>
+    <string name="status_active_rules">%d limits active</string>
+    <string name="status_strict">strict mode</string>
+    <string name="status_remaining_for">%s – time left</string>
+    <string name="status_until">Locks at %s</string>
+    <string name="status_launches_left">%d opens left</string>
+    <string name="warn_time">%d min left for today</string>
+    <string name="warn_schedule">Will be locked at %1$s (%2$d min left)</string>
+    <string name="warn_last_launch">This was your last open for now</string>
+    <string name="warn_launches_left">%d open left</string>
+    <string name="alert_service_title">Screen Time protection is off</string>
+    <string name="alert_service_text">The accessibility service or usage access was disabled, limits are not enforced. Tap to fix.</string>
+    <string name="summary_title">Your week in screen time</string>
+    <string name="summary_total">Last week: %s.</string>
+    <string name="summary_less">%d%% less than the week before 🎉</string>
+    <string name="summary_more">%d%% more than the week before.</string>
+    <string name="summary_top">Most used: %1$s (%2$s)</string>
+    <string name="tile_subtitle">%d limits</string>
+    <string name="rule_forbidden">Forbidden times</string>
+    <string name="rule_forbidden_hint">Drag along the ring from one hour to another to add a forbidden range. Tap a red range to remove it.</string>
+    <string name="rule_forbidden_total">forbidden</string>
+    <string name="rule_forbidden_empty">No forbidden time yet</string>
+    <string name="challenge_title_loosen">Loosen %s limits</string>
+    <string name="unit_min">min</string>
+    <string name="unit_sec">s</string>
+    <string name="set_warn_hint">Minutes before the limit, comma separated (e.g. 5, 1)</string>
+    <string name="theme_system">Follow system</string>
+    <string name="lang_system">System language</string>
+</resources>

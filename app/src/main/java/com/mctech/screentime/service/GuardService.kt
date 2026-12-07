@@ -1,0 +1,459 @@
+package com.mctech.screentime.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.mctech.screentime.AppGraph
+import com.mctech.screentime.R
+import com.mctech.screentime.core.TimeUtil
+import com.mctech.screentime.core.localized
+import com.mctech.screentime.data.AppRule
+import com.mctech.screentime.data.BlockReason
+import com.mctech.screentime.data.OverrideState
+import com.mctech.screentime.data.db.EventType
+import com.mctech.screentime.domain.Evaluation
+import com.mctech.screentime.domain.LimitKind
+import com.mctech.screentime.domain.ProtectionPass
+import com.mctech.screentime.domain.RuleEngine
+import com.mctech.screentime.domain.UsageInput
+import com.mctech.screentime.graph
+import com.mctech.screentime.ui.ChallengeActivity
+import com.mctech.screentime.ui.block.BlockModel
+import com.mctech.screentime.ui.block.BlockScreen
+import com.mctech.screentime.ui.block.ProtectionScreen
+import com.mctech.screentime.ui.theme.ScreenTimeTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+import kotlin.math.ceil
+
+/**
+ * The enforcement engine. Design goals: event driven only (no polling), one timer at a time,
+ * nothing running while no limited app is in the foreground or the screen is off.
+ */
+class GuardService : AccessibilityService() {
+
+    private lateinit var graph: AppGraph
+    private lateinit var notifier: Notifier
+    private lateinit var overlay: BlockOverlay
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val workerExecutor = Executors.newSingleThreadExecutor()
+    private val worker = workerExecutor.asCoroutineDispatcher()
+    private val handler = Handler(Looper.getMainLooper())
+    private val timerToken = Any()
+
+    private var rules: Map<String, AppRule> = emptyMap()
+    private var ignored: Set<String> = emptySet()
+    private var launchers: Set<String> = emptySet()
+    private var current: String? = null
+    private var generation = 0
+    private var lastBlocked: String? = null
+    private val lastExit = HashMap<String, Long>()
+    private val warned = HashSet<String>()
+    private var warnedDay = 0
+    private var screenOn = true
+    private var residualPkg: String? = null
+    private var contentWatch = false
+    private var lastProtectionAt = 0L
+    private var lastResidualCheck = 0L
+    private var lastBlockPkg: String? = null
+    private var lastBlockAt = 0L
+    private var connected = false
+
+    private val settings get() = graph.settings.current
+    private val protectionCheck = Runnable { checkProtection() }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> onScreenOff()
+                Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> onScreenOn()
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        graph = applicationContext.graph
+        notifier = Notifier(this)
+        notifier.clearProblem()
+        overlay = BlockOverlay(this)
+        refreshPackages()
+        connected = true
+        ContextCompat.registerReceiver(
+            this, screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        scope.launch {
+            graph.rules.rules.collect {
+                rules = it
+                onRulesChanged()
+            }
+        }
+        scope.launch {
+            graph.settings.settings.collect {
+                updateContentWatch(current)
+                if (current?.let { p -> rules[p] } == null) updateIdle()
+            }
+        }
+        current = rootInActiveWindow?.packageName?.toString()
+        updateIdle()
+    }
+
+    private fun refreshPackages() {
+        graph.usage.invalidateExcluded()
+        val ex = graph.usage.excluded()
+        launchers = runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
+        // Keyboards, system dialogs and the notification shade must not count as leaving an app.
+        ignored = ex - launchers - packageName + SYSTEM_OVERLAYS
+    }
+
+    // --- Events --------------------------------------------------------------------------------
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (!connected) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                val pkg = event.packageName?.toString() ?: return
+                if (pkg in ignored) return
+                if (overlay.isShowing && pkg == packageName) return
+                if (strictActive()) {
+                    if (pkg in ProtectionDetector.SETTINGS_PACKAGES || pkg in launchers) scheduleProtectionCheck(120)
+                }
+                if (pkg != current) onForegroundChanged(pkg)
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> if (contentWatch) scheduleProtectionCheck(300)
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> checkResidual()
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    private fun onForegroundChanged(pkg: String) {
+        val prev = current
+        val now = System.currentTimeMillis()
+        current = pkg
+        generation++
+        cancelTimers()
+        if (prev != null && prev in rules) {
+            if (prev == lastBlocked) lastBlocked = null else lastExit[prev] = now
+        }
+        updateContentWatch(pkg)
+        if (!screenOn) return
+        val rule = rules[pkg]
+        if (rule == null || !rule.enabled || !rule.hasAnyLimit) {
+            updateIdle()
+            return
+        }
+        evaluate(pkg, rule, entry = true)
+    }
+
+    private fun onRulesChanged() {
+        cancelTimers()
+        val pkg = current
+        val rule = pkg?.let { rules[it] }
+        if (pkg != null && rule != null && rule.enabled && rule.hasAnyLimit && screenOn) {
+            generation++
+            evaluate(pkg, rule, entry = false)
+        } else updateIdle()
+    }
+
+    private fun onScreenOff() {
+        screenOn = false
+        cancelTimers()
+        // The block page would otherwise sit on top of the lock screen; it is shown again if the
+        // limited app is still in front after unlocking.
+        if (::overlay.isInitialized) overlay.hide()
+        current?.let { if (it in rules) lastExit[it] = System.currentTimeMillis() }
+        current = null
+        generation++
+        updateIdle()
+    }
+
+    private fun onScreenOn() {
+        screenOn = true
+        val pkg = rootInActiveWindow?.packageName?.toString() ?: return
+        if (pkg in ignored) return
+        current = null
+        onForegroundChanged(pkg)
+    }
+
+    // --- Evaluation ----------------------------------------------------------------------------
+
+    private fun evaluate(pkg: String, rule: AppRule, entry: Boolean) {
+        val gen = generation
+        val now = System.currentTimeMillis()
+        val isNewLaunch = entry && now - (lastExit[pkg] ?: 0L) > settings.launchGraceSec * 1000L
+        scope.launch {
+            val (ev, ov) = withContext(worker) {
+                val todayMs = graph.usage.computeDay(TimeUtil.today()).ms(pkg)
+                val weekMs = if (rule.weeklyLimitMin != null) graph.usage.weekMs(pkg, todayMs) else 0L
+                val lt = if (rule.dailyLaunches != null) graph.guard.launchesToday(pkg) else 0
+                val lw = if (rule.weeklyLaunches != null) graph.guard.launchesWeek(pkg) else 0
+                val ov = graph.guard.overrideState(pkg)
+                val ev = RuleEngine.evaluate(rule, now, UsageInput(todayMs, weekMs, lt, lw, isNewLaunch), ov)
+                if (ev is Evaluation.Allowed && isNewLaunch && (rule.dailyLaunches != null || rule.weeklyLaunches != null)) {
+                    graph.guard.log(EventType.LAUNCH, pkg)
+                }
+                ev to ov
+            }
+            if (gen != generation || current != pkg) return@launch
+            when (ev) {
+                is Evaluation.Blocked -> block(pkg, ev.reason, ov)
+                is Evaluation.Allowed -> onAllowed(pkg, ev, ov, isNewLaunch)
+            }
+        }
+    }
+
+    private fun onAllowed(pkg: String, ev: Evaluation.Allowed, ov: OverrideState, newLaunch: Boolean) {
+        val label = graph.appInfo.label(pkg)
+        val now = System.currentTimeMillis()
+        val remaining = ev.remainingMs
+        val s = settings
+        if (remaining != null) {
+            val endAt = now + remaining
+            scheduleWarnings(pkg, label, remaining, ev.kind, endAt, ov.grantsToday)
+            if (s.liveCountdown && remaining < 24 * 3_600_000L) notifier.countdown(label, endAt, ev.launchesLeft) else updateIdle()
+        } else if (ev.launchesLeft != null && s.liveCountdown) {
+            notifier.launchesStatus(label, ev.launchesLeft)
+        } else updateIdle()
+
+        if (newLaunch && s.launchWarning && ev.launchesLeft != null && ev.launchesLeft <= 1) {
+            notifier.launchWarning(label, ev.launchesLeft)
+        }
+        ev.recheckAt?.let { at ->
+            postTimer(at - now + 300) {
+                if (current == pkg && screenOn) rules[pkg]?.let { evaluate(pkg, it, entry = false) }
+            }
+        }
+    }
+
+    private fun scheduleWarnings(pkg: String, label: String, remaining: Long, kind: LimitKind?, endAt: Long, grants: Int) {
+        val day = TimeUtil.today()
+        if (day != warnedDay) { warned.clear(); warnedDay = day } // keeps the set from growing forever
+        var immediate = false
+        for (t in settings.warningThresholds.distinct().sortedDescending()) {
+            if (t <= 0) continue
+            val key = "$pkg|$day|$kind|$t|$grants"
+            if (key in warned) continue
+            val tMs = t * 60_000L
+            if (remaining > tMs) {
+                postTimer(remaining - tMs) {
+                    if (current == pkg && warned.add(key)) notifier.warning(label, t, kind, endAt)
+                }
+            } else {
+                warned += key
+                immediate = true
+            }
+        }
+        if (immediate && remaining > 0) notifier.warning(label, ceil(remaining / 60_000.0).toInt(), kind, endAt)
+    }
+
+    // --- Blocking ------------------------------------------------------------------------------
+
+    private fun block(pkg: String, reason: BlockReason, ov: OverrideState) {
+        lastBlocked = pkg
+        cancelTimers()
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        // Apps often emit a second window event while closing; don't show / count the block twice.
+        val now = SystemClock.uptimeMillis()
+        if (overlay.isShowing && pkg == lastBlockPkg && now - lastBlockAt < 2_500) return
+        lastBlockPkg = pkg
+        lastBlockAt = now
+        val label = graph.appInfo.label(pkg)
+        scope.launch(worker) { graph.guard.log(EventType.BLOCKED, pkg, reason.ordinal.toLong()) }
+        val s = settings
+        val model = BlockModel(
+            label = label,
+            reason = reason,
+            extraEnabled = s.extraTimeEnabled,
+            extraMinutes = s.extraTimeMinutes,
+            extraLeft = (s.extraTimeDailyMax - ov.grantsToday).coerceAtLeast(0),
+        )
+        val ctx = localized()
+        overlay.show(ctx) {
+            ScreenTimeTheme(s.theme) {
+                BlockScreen(
+                    model = model,
+                    onHome = { overlay.hide() },
+                    onUnlock = {
+                        overlay.hide()
+                        startActivity(ChallengeActivity.unlockIntent(this, pkg, reason))
+                    },
+                )
+            }
+        }
+        Toast.makeText(ctx, ctx.getString(R.string.toast_blocked, label), Toast.LENGTH_LONG).show()
+        updateIdle()
+        handler.postDelayed({ detectResidualWindow(pkg) }, 700)
+    }
+
+    /** Picture-in-picture or HyperOS floating windows survive GLOBAL_ACTION_HOME. */
+    private fun detectResidualWindow(pkg: String) {
+        if (hasAppWindow(pkg)) {
+            residualPkg = pkg
+            pauseMedia()
+            applyEventMask()
+        }
+    }
+
+    private fun hasAppWindow(pkg: String): Boolean = runCatching {
+        windows.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName == pkg }
+    }.getOrDefault(false)
+
+    private fun checkResidual() {
+        val pkg = residualPkg ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastResidualCheck < 400) return
+        lastResidualCheck = now
+        if (!hasAppWindow(pkg)) {
+            residualPkg = null
+            applyEventMask()
+            return
+        }
+        val active = runCatching { windows.firstOrNull { it.isActive }?.root?.packageName?.toString() }.getOrNull()
+        if (active == pkg && !overlay.isShowing) {
+            val rule = rules[pkg] ?: return
+            current = pkg
+            generation++
+            evaluate(pkg, rule, entry = false)
+        }
+    }
+
+    private fun pauseMedia() {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .build()
+        if (am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            handler.postDelayed({ am.abandonAudioFocusRequest(req) }, 800)
+        }
+    }
+
+    // --- Strict mode: protected system screens -------------------------------------------------
+
+    private fun strictActive() = settings.strictMode && !ProtectionPass.isActive()
+
+    private fun updateContentWatch(pkg: String?) {
+        contentWatch = strictActive() && pkg != null && pkg in ProtectionDetector.SETTINGS_PACKAGES
+        if (!contentWatch) handler.removeCallbacks(protectionCheck)
+        applyEventMask()
+    }
+
+    /** Only subscribe to the noisy event types while they are actually needed. */
+    private fun applyEventMask() {
+        val info = serviceInfo ?: return
+        var types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (contentWatch) types = types or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (residualPkg != null) types = types or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        if (info.eventTypes != types) {
+            info.eventTypes = types
+            serviceInfo = info
+        }
+    }
+
+    private fun scheduleProtectionCheck(delay: Long) {
+        handler.removeCallbacks(protectionCheck)
+        handler.postDelayed(protectionCheck, delay)
+    }
+
+    private fun checkProtection() {
+        if (!strictActive() || overlay.isShowing) return
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
+        val launcherMode = pkg in launchers
+        if (!launcherMode && pkg !in ProtectionDetector.SETTINGS_PACKAGES) return
+        if (!ProtectionDetector.isProtectedScreen(root, pkg, launcherMode)) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastProtectionAt < 1500) return
+        lastProtectionAt = now
+        if (launcherMode) performGlobalAction(GLOBAL_ACTION_BACK)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        scope.launch(worker) { graph.guard.log(EventType.PROTECTION, pkg) }
+        val s = settings
+        overlay.show(localized()) {
+            ScreenTimeTheme(s.theme) {
+                ProtectionScreen(
+                    onBack = { overlay.hide() },
+                    onSolve = {
+                        overlay.hide()
+                        startActivity(ChallengeActivity.protectionIntent(this))
+                    },
+                )
+            }
+        }
+    }
+
+    // --- Helpers -------------------------------------------------------------------------------
+
+    private fun updateIdle() {
+        if (!::notifier.isInitialized) return
+        notifier.idle(rules.values.count { it.enabled && it.hasAnyLimit }, settings.strictMode)
+    }
+
+    private fun postTimer(delayMs: Long, block: () -> Unit) {
+        handler.postAtTime({ block() }, timerToken, SystemClock.uptimeMillis() + delayMs.coerceAtLeast(0))
+    }
+
+    private fun cancelTimers() = handler.removeCallbacksAndMessages(timerToken)
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        shutdown()
+        if (::notifier.isInitialized) {
+            notifier.clearStatus()
+            notifier.serviceProblem()
+        }
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        /** Dialogs drawn by these packages sit on top of the app the user is really in. */
+        val SYSTEM_OVERLAYS = setOf(
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.android.intentresolver",
+            "com.google.android.gms",
+            "com.android.credentialmanager",
+        )
+    }
+
+    private fun shutdown() {
+        if (!connected) return
+        connected = false
+        runCatching { unregisterReceiver(screenReceiver) }
+        handler.removeCallbacksAndMessages(null)
+        if (::overlay.isInitialized) overlay.hide()
+        scope.cancel()
+        workerExecutor.shutdown()
+    }
+}
