@@ -9,9 +9,10 @@
 An Android app that helps you cut down on distracting apps: set time limits, opening limits and forbidden hours per app, and earn extra time only by solving a challenge — a math quiz, typing a text, walking, or scanning a barcode.
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="250"/>
-  <img src="docs/screenshots/rule.png" width="250"/>
-  <img src="docs/screenshots/stats.png" width="250"/>
+  <img src="docs/screenshots/home.jpg" width="200"/>
+  <img src="docs/screenshots/rule1.jpg" width="200"/>
+  <img src="docs/screenshots/rule2.jpg" width="200"/>
+  <img src="docs/screenshots/stats.jpg" width="200"/>
 </p>
 
 ## Features
