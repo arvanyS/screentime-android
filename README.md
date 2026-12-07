@@ -1,5 +1,6 @@
 # Screen Time
 
+[![Build](https://github.com/arvanyS/screentime-android/actions/workflows/android.yml/badge.svg)](https://github.com/arvanyS/screentime-android/actions/workflows/android.yml)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-34A853?logo=android&logoColor=white)
