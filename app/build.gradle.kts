@@ -72,6 +72,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    lint {
+        // False positive with Kotlin 2.0: both produceState lambdas do assign `value`.
+        disable += "ProduceStateDoesNotAssignValue"
+    }
 }
 
 ksp {
