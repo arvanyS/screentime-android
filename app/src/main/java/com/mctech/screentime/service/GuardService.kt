@@ -44,10 +44,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
-/**
- * The enforcement engine. Design goals: event driven only (no polling), one timer at a time,
- * nothing running while no limited app is in the foreground or the screen is off.
- */
+/** Event-driven enforcement service */
 class GuardService : AccessibilityService() {
 
     private lateinit var graph: AppGraph
@@ -63,9 +60,13 @@ class GuardService : AccessibilityService() {
     private var ignored: Set<String> = emptySet()
     private var launchers: Set<String> = emptySet()
     private var current: String? = null
+    /** Front since (wall clock) */
+    private var currentSince = 0L
     private var generation = 0
     private var lastBlocked: String? = null
     private val lastExit = HashMap<String, Long>()
+    /** Mid-session blocks; reopening isn't a launch */
+    private val resumePass = HashMap<String, Long>()
     private val warned = HashSet<String>()
     private var warnedDay = 0
     private var screenOn = true
@@ -129,11 +130,11 @@ class GuardService : AccessibilityService() {
             packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
                 .map { it.activityInfo.packageName }.toSet()
         }.getOrDefault(emptySet())
-        // Keyboards, system dialogs and the notification shade must not count as leaving an app.
+        // Not counted as leaving an app
         ignored = ex - launchers - packageName + SYSTEM_OVERLAYS
     }
 
-    // --- Events --------------------------------------------------------------------------------
+    // Events
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!connected) return
@@ -158,6 +159,7 @@ class GuardService : AccessibilityService() {
         val prev = current
         val now = System.currentTimeMillis()
         current = pkg
+        currentSince = now
         generation++
         cancelTimers()
         if (prev != null && prev in rules) {
@@ -186,8 +188,7 @@ class GuardService : AccessibilityService() {
     private fun onScreenOff() {
         screenOn = false
         cancelTimers()
-        // The block page would otherwise sit on top of the lock screen; it is shown again if the
-        // limited app is still in front after unlocking.
+        // Don't cover the lock screen
         if (::overlay.isInitialized) overlay.hide()
         current?.let { if (it in rules) lastExit[it] = System.currentTimeMillis() }
         current = null
@@ -199,19 +200,27 @@ class GuardService : AccessibilityService() {
         screenOn = true
         val pkg = rootInActiveWindow?.packageName?.toString() ?: return
         if (pkg in ignored) return
-        current = null
+        // Enter only once per screen on
+        if (pkg == current) return
         onForegroundChanged(pkg)
     }
 
-    // --- Evaluation ----------------------------------------------------------------------------
+    // Evaluation
 
     private fun evaluate(pkg: String, rule: AppRule, entry: Boolean) {
         val gen = generation
         val now = System.currentTimeMillis()
-        val isNewLaunch = entry && now - (lastExit[pkg] ?: 0L) > settings.launchGraceSec * 1000L
+        val resuming = now - (resumePass[pkg] ?: 0L) < RESUME_PASS_MS
+        val isNewLaunch = entry && !resuming && now - (lastExit[pkg] ?: 0L) > settings.launchGraceSec * 1000L
+        val since = currentSince
         scope.launch {
             val (ev, ov) = withContext(worker) {
-                val todayMs = graph.usage.computeDay(TimeUtil.today()).ms(pkg)
+                val today = TimeUtil.today()
+                val usage = graph.usage.computeDay(today)
+                var todayMs = usage.ms(pkg)
+                // Session started before midnight
+                val dayStart = TimeUtil.dayStart(today)
+                if (pkg !in usage.apps && since in 1 until dayStart) todayMs += now - dayStart
                 val weekMs = if (rule.weeklyLimitMin != null) graph.usage.weekMs(pkg, todayMs) else 0L
                 val lt = if (rule.dailyLaunches != null) graph.guard.launchesToday(pkg) else 0
                 val lw = if (rule.weeklyLaunches != null) graph.guard.launchesWeek(pkg) else 0
@@ -224,8 +233,16 @@ class GuardService : AccessibilityService() {
             }
             if (gen != generation || current != pkg) return@launch
             when (ev) {
-                is Evaluation.Blocked -> block(pkg, ev.reason, ov)
-                is Evaluation.Allowed -> onAllowed(pkg, ev, ov, isNewLaunch)
+                is Evaluation.Blocked -> {
+                    val launchLimit = ev.reason == BlockReason.DAILY_LAUNCHES || ev.reason == BlockReason.WEEKLY_LAUNCHES
+                    // Mid-session block keeps the session
+                    if (!entry && !launchLimit) resumePass[pkg] = System.currentTimeMillis()
+                    block(pkg, ev.reason, ov)
+                }
+                is Evaluation.Allowed -> {
+                    if (entry) resumePass.remove(pkg)
+                    onAllowed(pkg, ev, ov, isNewLaunch)
+                }
             }
         }
     }
@@ -255,7 +272,7 @@ class GuardService : AccessibilityService() {
 
     private fun scheduleWarnings(pkg: String, label: String, remaining: Long, kind: LimitKind?, endAt: Long, grants: Int) {
         val day = TimeUtil.today()
-        if (day != warnedDay) { warned.clear(); warnedDay = day } // keeps the set from growing forever
+        if (day != warnedDay) { warned.clear(); warnedDay = day } // reset daily
         var immediate = false
         for (t in settings.warningThresholds.distinct().sortedDescending()) {
             if (t <= 0) continue
@@ -274,13 +291,13 @@ class GuardService : AccessibilityService() {
         if (immediate && remaining > 0) notifier.warning(label, ceil(remaining / 60_000.0).toInt(), kind, endAt)
     }
 
-    // --- Blocking ------------------------------------------------------------------------------
+    // Blocking
 
     private fun block(pkg: String, reason: BlockReason, ov: OverrideState) {
         lastBlocked = pkg
         cancelTimers()
         performGlobalAction(GLOBAL_ACTION_HOME)
-        // Apps often emit a second window event while closing; don't show / count the block twice.
+        // Ignore duplicate block events
         val now = SystemClock.uptimeMillis()
         if (overlay.isShowing && pkg == lastBlockPkg && now - lastBlockAt < 2_500) return
         lastBlockPkg = pkg
@@ -313,7 +330,7 @@ class GuardService : AccessibilityService() {
         handler.postDelayed({ detectResidualWindow(pkg) }, 700)
     }
 
-    /** Picture-in-picture or HyperOS floating windows survive GLOBAL_ACTION_HOME. */
+    /** PiP and floating windows survive HOME */
     private fun detectResidualWindow(pkg: String) {
         if (hasAppWindow(pkg)) {
             residualPkg = pkg
@@ -340,8 +357,10 @@ class GuardService : AccessibilityService() {
         if (active == pkg && !overlay.isShowing) {
             val rule = rules[pkg] ?: return
             current = pkg
+            currentSince = System.currentTimeMillis()
             generation++
-            evaluate(pkg, rule, entry = false)
+            // Reopening counts as a launch
+            evaluate(pkg, rule, entry = true)
         }
     }
 
@@ -355,7 +374,7 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    // --- Strict mode: protected system screens -------------------------------------------------
+    // Strict mode
 
     private fun strictActive() = settings.strictMode && !ProtectionPass.isActive()
 
@@ -365,7 +384,7 @@ class GuardService : AccessibilityService() {
         applyEventMask()
     }
 
-    /** Only subscribe to the noisy event types while they are actually needed. */
+    /** Noisy events only when needed */
     private fun applyEventMask() {
         val info = serviceInfo ?: return
         var types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -388,7 +407,7 @@ class GuardService : AccessibilityService() {
         val pkg = root.packageName?.toString() ?: return
         val launcherMode = pkg in launchers
         if (!launcherMode && pkg !in ProtectionDetector.SETTINGS_PACKAGES) return
-        if (!ProtectionDetector.isProtectedScreen(root, pkg, launcherMode)) return
+        if (!ProtectionDetector.isProtectedScreen(root, launcherMode)) return
         val now = SystemClock.uptimeMillis()
         if (now - lastProtectionAt < 1500) return
         lastProtectionAt = now
@@ -409,7 +428,7 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    // --- Helpers -------------------------------------------------------------------------------
+    // Helpers
 
     private fun updateIdle() {
         if (!::notifier.isInitialized) return
@@ -437,7 +456,10 @@ class GuardService : AccessibilityService() {
     }
 
     companion object {
-        /** Dialogs drawn by these packages sit on top of the app the user is really in. */
+        /** Resume window after a block */
+        private const val RESUME_PASS_MS = 30 * 60_000L
+
+        /** System dialogs over the real app */
         val SYSTEM_OVERLAYS = setOf(
             "com.google.android.permissioncontroller",
             "com.android.permissioncontroller",

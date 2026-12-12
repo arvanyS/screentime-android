@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledApp(val packageName: String, val label: String)
 
-/** Labels and downscaled icons, cached so lists scroll smoothly. */
+/** Cached app labels and icons */
 class AppInfoCache(private val context: Context) {
     private val pm: PackageManager = context.packageManager
     private val labels = ConcurrentHashMap<String, String>()
@@ -36,9 +36,6 @@ class AppInfoCache(private val context: Context) {
                 .getOrNull()?.also { icons.put(key, it) }
         }
     }
-
-    fun isInstalled(pkg: String): Boolean =
-        runCatching { pm.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
 
     suspend fun launchableApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

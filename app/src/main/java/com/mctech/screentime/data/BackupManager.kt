@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import com.mctech.screentime.domain.RuleEngine
 
 @Serializable
 data class BarcodeBackup(val label: String, val hash: String, val createdAt: Long)
@@ -59,22 +60,42 @@ class BackupManager(
         }
     }
 
-    /** Returns the number of imported rules. Throws on an invalid file. */
-    suspend fun import(uri: Uri): Int = withContext(Dispatchers.IO) {
+    /** Reads and validates a backup */
+    suspend fun read(uri: Uri): Backup = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-        val backup = AppJson.decodeFromString<Backup>(text)
-        require(backup.app == "com.mctech.screentime")
+        AppJson.decodeFromString<Backup>(text).also { require(it.app == "com.mctech.screentime") }
+    }
+
+    /** Imported settings, device flags kept */
+    fun importedSettings(backup: Backup): AppSettings {
+        val cur = settings.current
+        return backup.settings.copy(onboardingDone = cur.onboardingDone, hideIcon = cur.hideIcon)
+    }
+
+    /** Would importing loosen anything? */
+    suspend fun loosens(backup: Backup): Boolean = withContext(Dispatchers.IO) {
+        if (RuleEngine.isLooser(settings.current, importedSettings(backup))) return@withContext true
+        val incoming = backup.rules.associateBy { it.packageName }
+        if (rules.all().any { RuleEngine.isLooser(it, incoming[it.packageName]) }) return@withContext true
+        val hashes = backup.barcodes.map { it.hash }.toSet()
+        db.barcodes().all().any { it.hash !in hashes }
+    }
+
+    /** Replaces rules, barcodes, settings */
+    suspend fun apply(backup: Backup): Int = withContext(Dispatchers.IO) {
         rules.replaceAll(backup.rules)
         db.barcodes().clear()
         backup.barcodes.forEach { db.barcodes().insert(BarcodeEntity(label = it.label, hash = it.hash, createdAt = it.createdAt)) }
-        val cur = settings.current
-        // Device specific flags are kept from the current install.
-        settings.replace(backup.settings.copy(onboardingDone = cur.onboardingDone, hideIcon = cur.hideIcon))
+        settings.replace(importedSettings(backup))
         backup.stats?.let { s ->
             db.usage().upsertDaily(s.daily)
             db.usage().upsertHourly(s.hourly)
             db.usage().upsertMetas(s.meta)
-            db.events().insertAll(s.events.map { it.copy(id = 0) })
+            // Skip already imported events
+            val existing = db.events().all().mapTo(HashSet()) { listOf(it.time, it.type, it.pkg, it.value) }
+            val fresh = s.events.filter { listOf(it.time, it.type, it.pkg, it.value) !in existing }
+                .distinctBy { listOf(it.time, it.type, it.pkg, it.value) }
+            db.events().insertAll(fresh.map { it.copy(id = 0) })
         }
         backup.rules.size
     }

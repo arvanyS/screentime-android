@@ -148,7 +148,7 @@ fun LabeledStepper(label: String, value: Int, onChange: (Int) -> Unit, min: Int,
     }
 }
 
-/** Monday-first day selector, alarm style; always one row. */
+/** Monday-first day selector */
 @Composable
 fun DayChips(mask: Int, onChange: (Int) -> Unit) {
     val names = stringArrayResource(R.array.weekdays_short)
@@ -170,7 +170,7 @@ fun DayChips(mask: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** Small round checkbox. */
+/** Small round checkbox */
 @Composable
 fun RoundCheck(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val primary = MaterialTheme.colorScheme.primary
@@ -200,10 +200,7 @@ fun CheckRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modif
     }
 }
 
-/**
- * Compact box for typing a number. The value is committed after a short pause, on "Done" or when
- * focus leaves the box; [syncKey] forces the text back to [value] (e.g. after a cancelled challenge).
- */
+/** Number box, commits after a pause */
 @Composable
 fun NumberBox(
     value: Int,
@@ -262,7 +259,7 @@ fun NumberBox(
     }
 }
 
-/** A setting row with a label (and optional hint) on the left and a small number box on the right. */
+/** Label with a number box */
 @Composable
 fun NumberRow(
     title: String,
@@ -281,7 +278,7 @@ fun NumberRow(
         }
         Spacer(Modifier.width(12.dp))
         NumberBox(value, onCommit, max, min = min, syncKey = syncKey, width = 64.dp)
-        // The unit column is always reserved so boxes line up across rows.
+        // Reserve the unit column
         Spacer(Modifier.width(6.dp))
         Text(unit.orEmpty(), Modifier.width(26.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -291,17 +288,5 @@ fun NumberRow(
 fun Pill(text: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
     Surface(color = container, contentColor = content, shape = RoundedCornerShape(50)) {
         Text(text, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-fun daysLabel(mask: Int): String {
-    val names = stringArrayResource(R.array.weekdays_short)
-    return when (mask and Days.ALL) {
-        Days.ALL -> androidx.compose.ui.res.stringResource(R.string.days_every)
-        Days.WEEKDAYS -> androidx.compose.ui.res.stringResource(R.string.days_weekdays)
-        Days.WEEKEND -> androidx.compose.ui.res.stringResource(R.string.days_weekend)
-        0 -> androidx.compose.ui.res.stringResource(R.string.days_none)
-        else -> names.filterIndexed { i, _ -> Days.has(mask, i) }.joinToString(" ")
     }
 }

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mctech.screentime.core.TimeUtil
 
-/** Lightweight Canvas bar chart (no chart library needed). */
+/** Canvas bar chart */
 @Composable
 fun BarChart(
     values: List<Long>,
@@ -75,7 +75,7 @@ fun BarChart(
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 46.dp)) {
             labels.forEach { l ->
-                // Slots can be narrower than the label (24 hourly bars): let the text overflow, centred on its bar.
+                // Labels may overflow their slot
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
                         l ?: "", Modifier.wrapContentWidth(unbounded = true), textAlign = TextAlign.Center,
@@ -88,7 +88,7 @@ fun BarChart(
     }
 }
 
-/** 7 (weekday) × 24 (hour) intensity grid. */
+/** Weekday × hour heatmap */
 @Composable
 fun Heatmap(grid: Array<LongArray>, rowLabels: List<String>) {
     val color = MaterialTheme.colorScheme.primary

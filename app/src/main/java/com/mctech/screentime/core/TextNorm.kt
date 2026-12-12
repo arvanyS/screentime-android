@@ -2,7 +2,7 @@ package com.mctech.screentime.core
 
 import java.util.Locale
 
-/** Locale independent normalisation so Turkish İ/ı don't break comparisons. */
+/** Locale-free text normalisation */
 fun String.norm(): String = lowercase(Locale.ROOT)
     .replace('ı', 'i')
     .replace("i̇", "i")

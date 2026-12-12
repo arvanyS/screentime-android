@@ -8,7 +8,7 @@ import com.mctech.screentime.data.db.EventEntity
 import com.mctech.screentime.data.db.EventType
 import com.mctech.screentime.data.db.OverrideEntity
 
-/** Per-day exceptions granted by solving challenges. */
+/** Today's challenge exceptions */
 data class OverrideState(
     val extraMsToday: Long = 0,
     val extraMsWeek: Long = 0,
@@ -39,13 +39,17 @@ class GuardRepository(private val db: AppDatabase) {
             extraMsWeek = week.sumOf { it.extraMs },
             extraLaunchesToday = today?.extraLaunches ?: 0,
             extraLaunchesWeek = week.sumOf { it.extraLaunches },
-            scheduleExtraUntil = today?.scheduleExtraUntil ?: 0,
+            scheduleExtraUntil = scheduleExtraUntil(pkg, day, today),
             grantsToday = today?.grants ?: 0,
             unlockedToday = today?.unlocked ?: false,
         )
     }
 
-    /** Grants extra time / an extra launch / a schedule extension depending on why the app was blocked. */
+    /** Includes yesterday's overnight extension */
+    private suspend fun scheduleExtraUntil(pkg: String, day: Int, today: OverrideEntity?): Long =
+        maxOf(today?.scheduleExtraUntil ?: 0L, db.overrides().get(pkg, day - 1)?.scheduleExtraUntil ?: 0L)
+
+    /** Grants extra time, launch or schedule */
     suspend fun grantExtra(pkg: String, reason: BlockReason, minutes: Int) {
         val day = TimeUtil.today()
         val cur = db.overrides().get(pkg, day) ?: OverrideEntity(day = day, pkg = pkg)
@@ -54,7 +58,7 @@ class GuardRepository(private val db: AppDatabase) {
             BlockReason.DAILY_LAUNCHES, BlockReason.WEEKLY_LAUNCHES ->
                 cur.copy(extraLaunches = cur.extraLaunches + 1, grants = cur.grants + 1)
             BlockReason.SCHEDULE ->
-                cur.copy(scheduleExtraUntil = maxOf(now, cur.scheduleExtraUntil) + minutes * 60_000L, grants = cur.grants + 1)
+                cur.copy(scheduleExtraUntil = maxOf(now, scheduleExtraUntil(pkg, day, cur)) + minutes * 60_000L, grants = cur.grants + 1)
             else -> cur.copy(extraMs = cur.extraMs + minutes * 60_000L, grants = cur.grants + 1)
         }
         db.overrides().upsert(next)
@@ -68,13 +72,13 @@ class GuardRepository(private val db: AppDatabase) {
         log(EventType.UNLOCKED_DAY, pkg)
     }
 
-    // --- Barcodes -----------------------------------------------------------------------------
+    // Barcodes
 
     val barcodes = db.barcodes().observeAll()
 
     suspend fun barcodeCount(): Int = db.barcodes().all().size
 
-    /** Returns false if the barcode was already registered. */
+    /** False if already registered */
     suspend fun addBarcode(raw: String, label: String): Boolean {
         val hash = Hashing.barcode(raw)
         if (db.barcodes().countHash(hash) > 0) return false

@@ -272,12 +272,13 @@ private fun AppRow(a: AppStat, total: Long, onClick: () -> Unit) {
                     Text(TimeUtil.formatDuration(ctx, a.ms), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 }
                 LinearProgressIndicator(
-                    progress = { if (total > 0) a.ms.toFloat() / total else 0f },
+                    progress = { if (total > 0 && !a.excluded) a.ms.toFloat() / total else 0f },
                     modifier = Modifier.fillMaxWidth(),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
                 Text(
-                    stringResource(R.string.stats_app_launches, a.launches),
+                    stringResource(R.string.stats_app_launches, a.launches) +
+                        if (a.excluded) " · " + stringResource(R.string.stats_not_counted) else "",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

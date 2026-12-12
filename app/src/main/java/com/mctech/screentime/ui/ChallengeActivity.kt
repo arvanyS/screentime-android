@@ -22,7 +22,7 @@ import com.mctech.screentime.ui.challenge.buildSteps
 import com.mctech.screentime.ui.theme.ScreenTimeTheme
 import kotlinx.coroutines.launch
 
-/** Hosts the unlock / protection challenges started from the block overlay. */
+/** Hosts overlay challenges */
 class ChallengeActivity : AppCompatActivity() {
 
     private var done = false
@@ -43,6 +43,10 @@ class ChallengeActivity : AppCompatActivity() {
                     value = if (purpose == PURPOSE_UNLOCK && pkg != null) {
                         val rule = g.rules.get(pkg)
                         val grants = g.guard.overrideState(pkg).grantsToday
+                        if (extraUsedUp(grants)) {
+                            noExtraLeft()
+                            return@produceState
+                        }
                         val mult = if (settings.extraTimeEnabled && settings.extraTimeEscalate) 1 + grants else 1
                         buildSteps(rule?.challenge ?: settings.protectionChallenge, mult, hasBarcodes)
                     } else buildSteps(settings.protectionChallenge, 1, hasBarcodes)
@@ -74,6 +78,11 @@ class ChallengeActivity : AppCompatActivity() {
             g.guard.log(EventType.CHALLENGE_SOLVED, pkg)
             if (purpose == PURPOSE_UNLOCK && pkg != null) {
                 val s = g.settings.current
+                // Enforce daily extra-time max
+                if (s.extraTimeEnabled && extraUsedUp(g.guard.overrideState(pkg).grantsToday)) {
+                    noExtraLeft()
+                    return@launch
+                }
                 if (s.extraTimeEnabled) g.guard.grantExtra(pkg, reason, s.extraTimeMinutes) else g.guard.unlockToday(pkg)
                 packageManager.getLaunchIntentForPackage(pkg)?.let {
                     runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -86,9 +95,19 @@ class ChallengeActivity : AppCompatActivity() {
         }
     }
 
+    private fun extraUsedUp(grantsToday: Int): Boolean {
+        val s = graph.settings.current
+        return s.extraTimeEnabled && grantsToday >= s.extraTimeDailyMax
+    }
+
+    private fun noExtraLeft() {
+        Toast.makeText(this, getString(R.string.block_extra_none), Toast.LENGTH_LONG).show()
+        finish()
+    }
+
     override fun onStop() {
         super.onStop()
-        // Leaving the challenge cancels it; it must be solved in one go.
+        // Leaving cancels the challenge
         if (!isChangingConfigurations && !done) finish()
     }
 

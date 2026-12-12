@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -40,12 +42,7 @@ class ChallengeRequest(
     val onCancel: () -> Unit,
 )
 
-/**
- * Gatekeeper for changes that loosen restrictions. Loosening is never free:
- * - app rules ask for that app's own challenge ([challenge]),
- * - app-wide settings ask for the protection challenge ([run]) once any limit is active or strict
- *   mode is on; solving it opens a short [ProtectionPass].
- */
+/** Gate for loosening changes */
 class GuardController(
     private val settings: () -> AppSettings,
     private val hasActiveRules: () -> Boolean,
@@ -109,6 +106,8 @@ fun AppRoot(settings: AppSettings) {
 
     pending?.let { req ->
         val cancel = { pending = null; req.onCancel() }
+        // Leaving cancels the challenge
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { cancel() }
         Dialog(
             onDismissRequest = cancel,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),

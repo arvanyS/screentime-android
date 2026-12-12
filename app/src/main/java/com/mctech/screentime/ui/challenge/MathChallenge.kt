@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,7 +51,12 @@ object MathGen {
             0 -> { val a = r(13, 79); val b = r(12, 39); MathProblem("$a × $b", (a * b).toLong()) }
             1 -> { val a = r(11, 29); val b = r(6, 19); val c = r(100, 499); MathProblem("$a × $b + $c", (a * b + c).toLong()) }
             2 -> { val a = r(15, 60); val b = r(15, 60); val c = r(3, 12); MathProblem("($a + $b) × $c", ((a + b) * c).toLong()) }
-            else -> { val a = r(12, 30); val b = r(12, 30); val c = r(5, 15); val d = r(5, 15); MathProblem("$a × $b − $c × $d", (a * b - c * d).toLong()) }
+            else -> {
+                // Keep answers non-negative
+                val a = r(12, 30); val b = r(12, 30); val c = r(5, 15); val d = r(5, 15)
+                if (a * b >= c * d) MathProblem("$a × $b − $c × $d", (a * b - c * d).toLong())
+                else MathProblem("$c × $d − $a × $b", (c * d - a * b).toLong())
+            }
         }
     }
 }
@@ -61,8 +67,21 @@ fun MathChallenge(difficulty: Difficulty, count: Int, onDone: () -> Unit) {
     var problem by remember { mutableStateOf(MathGen.next(difficulty)) }
     var input by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var switched by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    // Focus lost: hide and replace question
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) {
+        if (!windowFocused) {
+            switched = true
+        } else if (switched) {
+            problem = MathGen.next(difficulty)
+            input = ""
+            wrong = false
+        }
+    }
 
     fun check() {
         if (input.trim().toLongOrNull() == problem.answer) {
@@ -78,10 +97,17 @@ fun MathChallenge(difficulty: Difficulty, count: Int, onDone: () -> Unit) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.math_title, solved + 1, count), style = MaterialTheme.typography.titleMedium)
-        Text(problem.text + " = ?", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        if (windowFocused) {
+            Text(problem.text + " = ?", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        } else {
+            Text("? = ?", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+        }
+        if (switched) {
+            Text(stringResource(R.string.math_switched), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
         OutlinedTextField(
             value = input,
-            onValueChange = { v -> input = v.filter { it.isDigit() || it == '-' }.take(9) },
+            onValueChange = { v -> input = v.filter { it.isDigit() }.take(9) },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             singleLine = true,
             label = { Text(stringResource(R.string.math_answer)) },

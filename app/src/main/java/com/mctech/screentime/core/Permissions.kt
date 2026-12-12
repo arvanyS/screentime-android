@@ -48,7 +48,7 @@ object Permissions {
 
     fun coreReady(context: Context) = hasUsageAccess(context) && hasAccessibility(context)
 
-    // --- Intents ------------------------------------------------------------------------------
+    // Intents
 
     fun usageAccessIntent(context: Context) = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         .setData(Uri.parse("package:${context.packageName}"))
@@ -73,7 +73,7 @@ object Permissions {
         .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
         .putExtra("extra_pkgname", context.packageName)
 
-    /** Starts the first intent that resolves, falling back to the app details page. */
+    /** Opens the first working intent */
     fun open(context: Context, vararg intents: Intent) {
         for (i in intents) {
             val ok = runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

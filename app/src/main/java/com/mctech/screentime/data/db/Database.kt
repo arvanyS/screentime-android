@@ -64,13 +64,13 @@ data class BarcodeEntity(
 
 object EventType {
     const val BLOCKED = 1          // value = BlockReason ordinal
-    const val EXTRA_GRANTED = 2    // value = minutes (or 0 for +1 launch)
+    const val EXTRA_GRANTED = 2    // value = minutes, 0 = launch
     const val UNLOCKED_DAY = 3
     const val CHALLENGE_SOLVED = 4
     const val CHALLENGE_CANCELLED = 5
     const val STEPS = 6            // value = steps walked
-    const val PROTECTION = 7       // a protected settings screen was intercepted
-    const val LAUNCH = 8           // a counted launch of a limited app
+    const val PROTECTION = 7       // protected screen intercepted
+    const val LAUNCH = 8           // counted launch
 }
 
 data class PkgSum(val pkg: String, val ms: Long, val launches: Int)
@@ -118,11 +118,9 @@ interface UsageDao {
     @Query("SELECT pkg, SUM(ms) AS ms, SUM(launches) AS launches FROM daily_usage WHERE day BETWEEN :from AND :to GROUP BY pkg")
     suspend fun perApp(from: Int, to: Int): List<PkgSum>
 
-    @Query("SELECT day, SUM(ms) AS ms FROM daily_usage WHERE day BETWEEN :from AND :to GROUP BY day")
-    suspend fun perDay(from: Int, to: Int): List<DaySum>
-
-    @Query("SELECT day, SUM(ms) AS ms FROM daily_usage WHERE pkg = :pkg AND day BETWEEN :from AND :to GROUP BY day")
-    suspend fun perDayForPkg(pkg: String, from: Int, to: Int): List<DaySum>
+    /** Daily totals minus [except] */
+    @Query("SELECT day, SUM(ms) AS ms FROM daily_usage WHERE day BETWEEN :from AND :to AND pkg NOT IN (:except) GROUP BY day")
+    suspend fun perDay(from: Int, to: Int, except: List<String>): List<DaySum>
 
     @Query("SELECT * FROM daily_usage WHERE pkg = :pkg AND day BETWEEN :from AND :to")
     suspend fun rowsForPkg(pkg: String, from: Int, to: Int): List<DailyUsageEntity>
@@ -141,9 +139,6 @@ interface UsageDao {
 
     @Query("SELECT * FROM daily_meta")
     suspend fun allMeta(): List<DailyMetaEntity>
-
-    @Query("SELECT MIN(day) FROM daily_usage")
-    suspend fun firstDay(): Int?
 }
 
 @Dao

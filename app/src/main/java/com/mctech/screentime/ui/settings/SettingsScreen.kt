@@ -115,11 +115,17 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tileAdded = g.state.tileAdded }
 
     var rev by remember { mutableIntStateOf(0) }
+    // Compare with settings at open
+    var baseline by remember { mutableStateOf(g.settings.current) }
     fun change(transform: (AppSettings) -> AppSettings) {
         val old = g.settings.current
         val new = transform(old)
         if (new == old) return
-        guard.run(RuleEngine.isLooser(old, new), onCancel = { rev++ }) { g.settings.replace(new) }
+        val loosens = RuleEngine.isLooser(baseline, new)
+        guard.run(loosens, onCancel = { rev++ }) {
+            g.settings.replace(new)
+            if (loosens) baseline = new
+        }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -219,34 +225,30 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
 
         item {
             SectionCard(stringResource(R.string.set_privacy), Icons.Rounded.VisibilityOff) {
+                val canRequestTile = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 SwitchRow(
                     stringResource(R.string.set_hide_icon), s.hideIcon,
                     { v ->
-                        change { it.copy(hideIcon = v) }
-                        AppControl.setLauncherIconVisible(ctx, !v)
-                    },
-                    subtitle = stringResource(if (tileAdded) R.string.set_hide_icon_hint else R.string.set_hide_icon_need_tile),
-                    enabled = tileAdded || s.hideIcon,
-                )
-                if (!tileAdded) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        FilledTonalButton(onClick = {
-                            val sbm = ctx.getSystemService(StatusBarManager::class.java)
-                            sbm.requestAddTileService(
-                                ComponentName(ctx, QuickTileService::class.java),
-                                ctx.getString(R.string.app_name),
-                                Icon.createWithResource(ctx, R.drawable.ic_tile),
-                                ctx.mainExecutor,
-                            ) { result ->
-                                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                                    result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
-                                ) {
+                        fun applyHide() {
+                            change { it.copy(hideIcon = v) }
+                            AppControl.setLauncherIconVisible(ctx, !v)
+                        }
+                        if (!v || tileAdded) applyHide()
+                        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            // Tile first: the way back in
+                            requestTile(ctx) { added ->
+                                if (added) {
                                     g.state.tileAdded = true
                                     tileAdded = true
+                                    applyHide()
                                 }
                             }
-                        }) { Text(stringResource(R.string.set_add_tile)) }
-                    }
+                        }
+                    },
+                    subtitle = stringResource(if (tileAdded) R.string.set_hide_icon_hint else R.string.set_hide_icon_need_tile),
+                    enabled = tileAdded || s.hideIcon || canRequestTile,
+                )
+                if (!tileAdded && !canRequestTile) {
                     Text(stringResource(R.string.set_tile_manual), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -312,13 +314,24 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     confirmImport = null
                     scope.launch {
-                        val result = runCatching { g.backup.import(uri) }
-                        result.getOrNull()?.let { AppControl.applyLanguage(g.settings.current.language) }
-                        Toast.makeText(
-                            ctx,
-                            result.fold({ ctx.getString(R.string.backup_imported, it) }, { ctx.getString(R.string.backup_invalid) }),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        val backup = runCatching { g.backup.read(uri) }.getOrNull()
+                        if (backup == null) {
+                            Toast.makeText(ctx, R.string.backup_invalid, Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        // Loosening import needs the challenge
+                        val loosens = runCatching { g.backup.loosens(backup) }.getOrDefault(true)
+                        guard.run(loosens) {
+                            scope.launch {
+                                val result = runCatching { g.backup.apply(backup) }
+                                result.getOrNull()?.let { AppControl.applyLanguage(g.settings.current.language) }
+                                Toast.makeText(
+                                    ctx,
+                                    result.fold({ ctx.getString(R.string.backup_imported, it) }, { ctx.getString(R.string.backup_invalid) }),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
                     }
                 }) { Text(stringResource(R.string.set_import)) }
             },
@@ -360,7 +373,7 @@ private fun ChoiceButton(selected: Boolean, description: String, onClick: () -> 
     }
 }
 
-/** Warning thresholds typed as "5, 1"; committed after a pause, on Done or on focus loss. */
+/** Warning thresholds input */
 @Composable
 private fun ThresholdsBox(values: List<Int>, syncKey: Any, onCommit: (List<Int>) -> Unit) {
     fun fmt(v: List<Int>) = v.joinToString(", ")
@@ -394,4 +407,23 @@ private fun ThresholdsBox(values: List<Int>, syncKey: Any, onCommit: (List<Int>)
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp).onFocusChanged { if (!it.isFocused) commit() },
         )
     }
+}
+
+/** Requests the Quick Settings tile */
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun requestTile(ctx: android.content.Context, onResult: (Boolean) -> Unit) {
+    val sbm = ctx.getSystemService(StatusBarManager::class.java)
+    runCatching {
+        sbm.requestAddTileService(
+            ComponentName(ctx, QuickTileService::class.java),
+            ctx.getString(R.string.app_name),
+            Icon.createWithResource(ctx, R.drawable.ic_tile),
+            ctx.mainExecutor,
+        ) { result ->
+            onResult(
+                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                    result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+            )
+        }
+    }.onFailure { onResult(false) }
 }

@@ -1,5 +1,14 @@
 package com.mctech.screentime.ui.rule
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalFocusManager
+import com.mctech.screentime.data.ChallengeConfig
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,7 +46,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,55 +76,62 @@ import com.mctech.screentime.ui.components.NumberBox
 import com.mctech.screentime.ui.components.SectionCard
 import kotlinx.coroutines.launch
 
-/**
- * Rule editor without a save button: every change is stored right away.
- * Changes that loosen the rule (compared with how it was when the screen opened) first ask for
- * the app's own challenge; once solved, the rest of this editing session is free.
- * Cancelling the challenge rolls the change back.
- */
+/** Draft rule editor with save button */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RuleEditorScreen(pkg: String, nav: NavController) {
     val ctx = LocalContext.current
     val g = ctx.graph
     val guard = LocalGuard.current
+    val focus = LocalFocusManager.current
     val label = remember(pkg) { g.appInfo.label(pkg) }
     val barcodes by g.guard.barcodes.collectAsStateWithLifecycle(emptyList())
 
     var baseline by remember { mutableStateOf<AppRule?>(null) }
-    var saved by remember { mutableStateOf<AppRule?>(null) }
     var rule by remember { mutableStateOf<AppRule?>(null) }
-    var isNew by remember { mutableStateOf(false) }
-    var unlocked by remember { mutableStateOf(false) }
-    var rev by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf(false) }
+    var confirmNoChallenge by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var initial by remember { mutableStateOf<AppRule?>(null) }
     LaunchedEffect(pkg) {
         val existing = g.rules.get(pkg)
         baseline = existing
-        isNew = existing == null
-        val initial = existing ?: AppRule(packageName = pkg, dailyLimitMin = 60)
-        if (existing == null) g.rules.save(initial)
-        saved = initial
-        rule = initial
+        rule = existing ?: AppRule(packageName = pkg, dailyLimitMin = 60, challenge = ChallengeConfig.NONE)
+        initial = rule
+        loaded = true
     }
     val r = rule ?: return
-
-    fun persist(new: AppRule) {
-        saved = new
-        g.ioScope.launch { g.rules.save(new) }
-    }
+    val isNew = baseline == null
+    val dirty = r != initial
 
     fun update(new: AppRule) {
-        if (new == rule) return
         rule = new
+    }
+
+    fun leave() {
+        if (dirty) confirmDiscard = true else nav.popBackStack()
+    }
+
+    fun store(new: AppRule) {
+        g.ioScope.launch { g.rules.save(new) }
+        Toast.makeText(ctx, R.string.rule_saved, Toast.LENGTH_SHORT).show()
+        nav.popBackStack()
+    }
+
+    /** Challenge only when loosening */
+    fun saveChecked() {
+        val draft = rule ?: return
         val base = baseline
-        if (!unlocked && base != null && RuleEngine.isLooser(base, new)) {
-            val rollback = saved
-            guard.challenge(
-                ctx.getString(R.string.challenge_title_loosen, label), base.challenge,
-                onSolved = { unlocked = true; persist(new) },
-                onCancel = { rule = rollback; rev++ },
-            )
-        } else persist(new)
+        if (base != null && RuleEngine.isLooser(base, draft) && !base.challenge.isEmpty) {
+            guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { store(draft) }, {})
+        } else store(draft)
+    }
+
+    fun save() {
+        // Commit a half-typed number
+        focus.clearFocus()
+        val draft = rule ?: return
+        if (draft.challenge.isEmpty) confirmNoChallenge = true else saveChecked()
     }
 
     fun delete() {
@@ -125,21 +140,54 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
             g.ioScope.launch { g.rules.delete(pkg) }
             nav.popBackStack()
         }
-        if (!unlocked && base != null && RuleEngine.isLooser(base, null)) {
-            guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { go() }, {})
-        } else go()
+        when {
+            base == null -> nav.popBackStack()
+            RuleEngine.isLooser(base, null) && !base.challenge.isEmpty ->
+                guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { go() }, {})
+            else -> go()
+        }
+    }
+
+    BackHandler(enabled = loaded) { leave() }
+
+    if (confirmNoChallenge) {
+        AlertDialog(
+            onDismissRequest = { confirmNoChallenge = false },
+            title = { Text(stringResource(R.string.rule_no_challenge_title)) },
+            text = { Text(stringResource(R.string.rule_no_challenge_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmNoChallenge = false; saveChecked() }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmNoChallenge = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.rule_discard_title)) },
+            text = { Text(stringResource(R.string.rule_discard_text)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; nav.popBackStack() }) { Text(stringResource(R.string.rule_discard)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (isNew) stringResource(R.string.rule_new) else stringResource(R.string.rule_edit)) },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } },
                 actions = {
                     IconButton(onClick = { nav.navigate(Routes.appStats(pkg)) }) { Icon(Icons.Rounded.BarChart, null) }
                     IconButton(onClick = { delete() }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { save() }, shape = CircleShape) {
+                Icon(Icons.Rounded.Check, stringResource(R.string.save))
+            }
         },
     ) { pad ->
         Column(
@@ -161,10 +209,10 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
                 SectionCard(stringResource(R.string.rule_time_limit), Icons.Rounded.Timer) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DurationBox(
-                            stringResource(R.string.rule_daily_limit), r.dailyLimitMin, defaultMin = 60, maxHours = 23, syncKey = rev,
+                            stringResource(R.string.rule_daily_limit), r.dailyLimitMin, defaultMin = 60, maxHours = 23,
                         ) { update(r.copy(dailyLimitMin = it)) }
                         DurationBox(
-                            stringResource(R.string.rule_weekly_limit), r.weeklyLimitMin, defaultMin = 7 * 60, maxHours = 167, syncKey = rev,
+                            stringResource(R.string.rule_weekly_limit), r.weeklyLimitMin, defaultMin = 7 * 60, maxHours = 167,
                         ) { update(r.copy(weeklyLimitMin = it)) }
                     }
                     Spacer(Modifier.height(2.dp))
@@ -174,8 +222,12 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
                     if (r.blockEnabled) {
                         ForbiddenClock(
                             r.blockRanges,
-                            onAdd = { update(r.copy(blockRanges = Ranges.add(r.blockRanges, it))) },
+                            onAdd = { update(r.copy(blockRanges = Ranges.add(r.blockRanges, it, r.blockDays))) },
                             onRemove = { rm -> update(r.copy(blockRanges = r.blockRanges - rm)) },
+                            onResize = { old, new ->
+                                val rest = r.blockRanges - old
+                                update(r.copy(blockRanges = if (new == null) rest else Ranges.add(rest, new, r.blockDays)))
+                            },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         )
                         RangeChips(r.blockRanges) { rm -> update(r.copy(blockRanges = r.blockRanges - rm)) }
@@ -189,8 +241,8 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
 
                 SectionCard(stringResource(R.string.rule_launch_limit), Icons.Rounded.TouchApp) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CountBox(stringResource(R.string.rule_daily_launches), r.dailyLaunches, 10, 999, rev) { update(r.copy(dailyLaunches = it)) }
-                        CountBox(stringResource(R.string.rule_weekly_launches), r.weeklyLaunches, 50, 9999, rev) { update(r.copy(weeklyLaunches = it)) }
+                        CountBox(stringResource(R.string.rule_daily_launches), r.dailyLaunches, 10, 999) { update(r.copy(dailyLaunches = it)) }
+                        CountBox(stringResource(R.string.rule_weekly_launches), r.weeklyLaunches, 50, 9999) { update(r.copy(weeklyLaunches = it)) }
                     }
                 }
 
@@ -199,7 +251,8 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
                     ChallengeEditor(r.challenge, barcodes.size, { update(r.copy(challenge = it)) }) { nav.navigate(Routes.BARCODES) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            // Room for the save button
+            Spacer(Modifier.height(80.dp))
         }
     }
 }
@@ -218,33 +271,32 @@ private fun RowScope.InnerBox(title: String, checked: Boolean, onCheck: (Boolean
     }
 }
 
-/** Daily / weekly time limit: round checkbox + hours : minutes boxes. */
+/** Daily / weekly time limit */
 @Composable
 private fun RowScope.DurationBox(
     title: String,
     minutes: Int?,
     defaultMin: Int,
     maxHours: Int,
-    syncKey: Any,
     onChange: (Int?) -> Unit,
 ) {
     val on = minutes != null
     val v = minutes ?: defaultMin
     InnerBox(title, on, { onChange(if (it) defaultMin else null) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NumberBox(v / 60, { h -> onChange(h * 60 + v % 60) }, max = maxHours, enabled = on, syncKey = syncKey, modifier = Modifier.weight(1f))
+            NumberBox(v / 60, { h -> onChange(h * 60 + v % 60) }, max = maxHours, enabled = on, modifier = Modifier.weight(1f))
             Text(":", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            NumberBox(v % 60, { m -> onChange(v / 60 * 60 + m) }, max = 59, enabled = on, pad2 = true, syncKey = syncKey, modifier = Modifier.weight(1f))
+            NumberBox(v % 60, { m -> onChange(v / 60 * 60 + m) }, max = 59, enabled = on, pad2 = true, modifier = Modifier.weight(1f))
         }
     }
 }
 
-/** Daily / weekly launch limit: round checkbox + one number box. */
+/** Daily / weekly launch limit */
 @Composable
-private fun RowScope.CountBox(title: String, value: Int?, default: Int, max: Int, syncKey: Any, onChange: (Int?) -> Unit) {
+private fun RowScope.CountBox(title: String, value: Int?, default: Int, max: Int, onChange: (Int?) -> Unit) {
     val on = value != null
     InnerBox(title, on, { onChange(if (it) default else null) }) {
-        NumberBox(value ?: default, { onChange(it) }, max = max, min = 1, enabled = on, syncKey = syncKey, modifier = Modifier.fillMaxWidth())
+        NumberBox(value ?: default, { onChange(it) }, max = max, min = 1, enabled = on, modifier = Modifier.fillMaxWidth())
     }
 }
 

@@ -18,7 +18,7 @@ import com.mctech.screentime.data.UsageRepository
 import com.mctech.screentime.data.db.AppDatabase
 import com.mctech.screentime.work.DailyWorker
 
-/** Tiny manual DI container – no reflection, nothing created until first use. */
+/** Manual lazy DI container */
 class AppGraph(private val app: Application) {
     val db: AppDatabase by lazy { Room.databaseBuilder(app, AppDatabase::class.java, "screentime.db").build() }
     val state by lazy { StateStore(app) }
@@ -29,7 +29,7 @@ class AppGraph(private val app: Application) {
     val appInfo by lazy { AppInfoCache(app) }
     val backup by lazy { BackupManager(app, db, settings, rules) }
 
-    /** Fire-and-forget writes that must outlive a screen; one at a time so they land in order. */
+    /** Serial background writes */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val ioScope = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1),

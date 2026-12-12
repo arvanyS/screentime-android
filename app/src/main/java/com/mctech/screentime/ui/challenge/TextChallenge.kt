@@ -26,12 +26,14 @@ import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
+import com.mctech.screentime.core.norm
 import androidx.compose.ui.unit.dp
 import com.mctech.screentime.R
 import com.mctech.screentime.data.TextLength
 import java.util.Locale
 
-/** No copy / paste menu inside the typing challenge. */
+/** No copy / paste menu */
 private object NoTextToolbar : TextToolbar {
     override val status: TextToolbarStatus = TextToolbarStatus.Hidden
     override fun hide() {}
@@ -50,7 +52,8 @@ private fun wordsFor(length: TextLength) = when (length) {
     TextLength.LONG -> 18
 }
 
-private fun String.clean(locale: Locale) = trim().replace(Regex("\\s+"), " ").lowercase(locale)
+/** Folds Turkish letters too */
+private fun String.clean(locale: Locale) = trim().replace(Regex("\\s+"), " ").lowercase(locale).norm()
 
 @Composable
 fun TextChallenge(length: TextLength, count: Int, onDone: () -> Unit) {
@@ -73,7 +76,7 @@ fun TextChallenge(length: TextLength, count: Int, onDone: () -> Unit) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { v ->
-                    // Typing adds one character at a time; a big jump means paste or an autofill suggestion.
+                    // Big jump = paste
                     if (v.length - input.length > 2) pasteBlocked = true
                     else { input = v; pasteBlocked = false }
                 },
@@ -82,10 +85,12 @@ fun TextChallenge(length: TextLength, count: Int, onDone: () -> Unit) {
                 label = { Text(stringResource(R.string.text_type_here)) },
                 isError = pasteBlocked,
                 supportingText = { if (pasteBlocked) Text(stringResource(R.string.text_no_paste)) },
+                // Password type hides suggestions
+                visualTransformation = VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Text,
+                    keyboardType = KeyboardType.Password,
                 ),
             )
         }

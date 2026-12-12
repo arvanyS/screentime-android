@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,6 +99,18 @@ fun ChallengeEditor(config: ChallengeConfig, barcodeCount: Int, onChange: (Chall
             config.barcodeEnabled, enabled = barcodeCount > 0 || config.barcodeEnabled,
         ) { onChange(config.copy(barcodeEnabled = it)) }
         TextButton(onClick = onManageBarcodes) { Text(stringResource(R.string.manage_barcodes)) }
+        HorizontalDivider()
+        ToggleHeader(Icons.Rounded.HourglassTop, stringResource(R.string.ch_wait), null, config.waitEnabled) {
+            onChange(config.copy(waitEnabled = it, waitMinutes = config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES)))
+        }
+        if (config.waitEnabled) {
+            val waitFmt = stringResource(R.string.ch_wait_value)
+            LabeledStepper(
+                stringResource(R.string.ch_wait_minutes), config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES),
+                { onChange(config.copy(waitMinutes = it)) }, ChallengeConfig.MIN_WAIT_MINUTES, 120,
+                format = { waitFmt.format(it) },
+            )
+        }
         if (config.isEmpty) {
             Text(stringResource(R.string.ch_none_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }

@@ -14,11 +14,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-/**
- * Full-screen block page drawn as an accessibility overlay: needs no "draw over other apps"
- * permission and is not affected by background activity start limits (Android 15 / HyperOS).
- * The Compose view only exists while it is visible.
- */
+/** Full-screen accessibility overlay */
 class BlockOverlay(private val context: Context) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private var view: ComposeView? = null

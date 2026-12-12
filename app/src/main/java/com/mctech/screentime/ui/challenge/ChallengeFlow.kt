@@ -44,6 +44,7 @@ sealed interface ChallengeStep {
     data class TextStep(val length: TextLength, val count: Int) : ChallengeStep
     data class WalkStep(val steps: Int) : ChallengeStep
     data object BarcodeStep : ChallengeStep
+    data class WaitStep(val minutes: Int) : ChallengeStep
     data object ConfirmStep : ChallengeStep
 }
 
@@ -54,14 +55,14 @@ fun buildSteps(config: ChallengeConfig, multiplier: Int, hasBarcodes: Boolean): 
         if (config.textEnabled) add(ChallengeStep.TextStep(config.textLength, config.textCount * m))
         if (config.stepsEnabled) add(ChallengeStep.WalkStep(config.steps * m))
         if (config.barcodeEnabled && hasBarcodes) add(ChallengeStep.BarcodeStep)
+        if (config.waitEnabled) {
+            add(ChallengeStep.WaitStep(config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES) * m))
+        }
     }
     return steps.ifEmpty { listOf(ChallengeStep.ConfirmStep) }
 }
 
-/**
- * Runs every configured challenge in order. Used by the block screen (unlock / extra time)
- * and inside the app for protected changes.
- */
+/** Runs challenge steps in order */
 @Composable
 fun ChallengeFlow(
     title: String,
@@ -100,6 +101,7 @@ fun ChallengeFlow(
                         is ChallengeStep.TextStep -> TextChallenge(s.length, s.count, next)
                         is ChallengeStep.WalkStep -> WalkChallenge(s.steps) { onStepsWalked(s.steps); next() }
                         ChallengeStep.BarcodeStep -> BarcodeChallenge(next)
+                        is ChallengeStep.WaitStep -> WaitChallenge(s.minutes, next)
                         ChallengeStep.ConfirmStep -> ConfirmChallenge(next)
                         null -> Unit
                     }

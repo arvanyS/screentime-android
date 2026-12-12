@@ -44,7 +44,7 @@ import kotlin.math.sin
 private const val SNAP = 30 // minutes
 private const val DAY = 1440
 
-/** Minute of the day (0 at the top, clockwise) for a point relative to the clock centre. */
+/** Minute of day at a point */
 private fun minuteAt(v: Offset): Float {
     var deg = Math.toDegrees(atan2(v.x.toDouble(), -v.y.toDouble())).toFloat()
     if (deg < 0) deg += 360f
@@ -53,15 +53,28 @@ private fun minuteAt(v: Offset): Float {
 
 private fun snap(m: Float) = ((m / SNAP).roundToInt() * SNAP).mod(DAY)
 
-/**
- * 24-hour dial. Dragging along the ring from one hour to another adds a forbidden (red) range;
- * tapping a red range removes it. Ranges snap to half hours.
- */
+private const val HANDLE = 25 // minutes
+
+private fun gap(a: Float, b: Int): Float {
+    val d = abs(a - b).mod(DAY.toFloat())
+    return min(d, DAY - d)
+}
+
+/** Range end near [m]: (range, isEnd) */
+private fun handleAt(ranges: List<MinuteRange>, m: Float): Pair<MinuteRange, Boolean>? =
+    ranges.flatMap { listOf(it to false, it to true) }
+        .map { (rg, end) -> Triple(rg, end, gap(m, if (end) rg.end else rg.start)) }
+        .filter { it.third <= HANDLE }
+        .minByOrNull { it.third }
+        ?.let { it.first to it.second }
+
+/** 24-hour dial for forbidden ranges */
 @Composable
 fun ForbiddenClock(
     ranges: List<MinuteRange>,
     onAdd: (MinuteRange) -> Unit,
     onRemove: (MinuteRange) -> Unit,
+    onResize: (old: MinuteRange, new: MinuteRange?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -77,11 +90,13 @@ fun ForbiddenClock(
     val latestRanges by rememberUpdatedState(ranges)
     val add by rememberUpdatedState(onAdd)
     val remove by rememberUpdatedState(onRemove)
+    val resize by rememberUpdatedState(onResize)
     var dragStart by remember { mutableStateOf<Int?>(null) }
     var sweep by remember { mutableIntStateOf(0) }
+    var resizing by remember { mutableStateOf<Pair<MinuteRange, Boolean>?>(null) }
     val nowMinute = remember { TimeUtil.minuteOfDay(System.currentTimeMillis()) }
 
-    val preview: MinuteRange? = dragStart?.let { s ->
+    val preview: MinuteRange? = resizing?.let { (rg, end) -> Ranges.resize(rg, end, sweep) } ?: dragStart?.let { s ->
         when {
             sweep > 0 -> MinuteRange(s, (s + sweep).mod(DAY))
             sweep < 0 -> MinuteRange((s + sweep).mod(DAY), s)
@@ -96,10 +111,9 @@ fun ForbiddenClock(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val c = Offset(size.width / 2f, size.height / 2f)
                     val radius = min(size.width, size.height) / 2f
-                    // Only touches on the outer part of the dial draw; the rest scrolls the page.
+                    // Inner area scrolls the page
                     if ((down.position - c).getDistance() < radius * 0.55f) return@awaitEachGesture
-                    // Decide at touch slop: movement along the ring draws, movement towards / away from
-                    // the centre is left to the page so it can scroll. Nothing is consumed before that.
+                    // Along the ring draws, radial scrolls
                     val slop = viewConfiguration.touchSlop
                     var tapped = true
                     while (true) {
@@ -123,11 +137,13 @@ fun ForbiddenClock(
                         latestRanges.firstOrNull { it.contains(minute) }?.let(remove)
                         return@awaitEachGesture
                     }
+                    // Drag from a range end resizes it
+                    val handle = handleAt(latestRanges, startExact)
                     val start = snap(startExact)
                     var last = startExact
                     var acc = 0f
                     var moved = false
-                    dragStart = start
+                    if (handle != null) resizing = handle else dragStart = start
                     sweep = 0
                     while (true) {
                         val ev = awaitPointerEvent()
@@ -145,8 +161,11 @@ fun ForbiddenClock(
                     }
                     val s = sweep
                     dragStart = null
+                    resizing = null
                     sweep = 0
-                    if (moved && s != 0) {
+                    if (handle != null) {
+                        if (moved && s != 0) resize(handle.first, Ranges.resize(handle.first, handle.second, s))
+                    } else if (moved && s != 0) {
                         add(if (s > 0) MinuteRange(start, (start + s).mod(DAY)) else MinuteRange((start + s).mod(DAY), start))
                     }
                 }
@@ -158,10 +177,18 @@ fun ForbiddenClock(
             val ringR = radius - ringW / 2f - 2.dp.toPx()
 
             drawCircle(track, ringR, c, style = Stroke(ringW))
-            ranges.forEach { drawRange(it, red, c, ringR, ringW) }
+            val resized = resizing?.first
+            ranges.forEach { if (it != resized) drawRange(it, red, c, ringR, ringW) }
             preview?.let { drawRange(it, red.copy(alpha = 0.55f), c, ringR, ringW) }
+            // Range end handles
+            if (resized == null) ranges.filter { it.length < DAY }.forEach { rg ->
+                listOf(rg.start, rg.end).forEach { m ->
+                    val a = Math.toRadians(m / 4.0)
+                    drawCircle(surface, ringW * 0.2f, c + Offset(sin(a).toFloat(), -cos(a).toFloat()) * ringR)
+                }
+            }
 
-            // Hour ticks and numbers.
+            // Hour ticks and numbers
             val tickOuter = ringR - ringW / 2f - 3.dp.toPx()
             val labelR = tickOuter - 18.dp.toPx()
             for (h in 0 until 24) {
@@ -175,7 +202,7 @@ fun ForbiddenClock(
                 drawText(lbl, topLeft = Offset(p.x - lbl.size.width / 2f, p.y - lbl.size.height / 2f))
             }
 
-            // Current time marker on the ring.
+            // Current time marker
             val na = Math.toRadians(nowMinute / 4.0)
             val np = c + Offset(sin(na).toFloat(), -cos(na).toFloat()) * ringR
             drawCircle(surface, ringW * 0.32f, np)
@@ -186,7 +213,7 @@ fun ForbiddenClock(
             val shown = preview
             if (shown != null) {
                 Text(
-                    "${TimeUtil.formatClock(shown.start)} – ${TimeUtil.formatClock(shown.end)}",
+                    "${TimeUtil.formatClock(shown.start)} – ${if (shown.end == 0 || shown.end == DAY) "24:00" else TimeUtil.formatClock(shown.end)}",
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = red,
                 )
             } else {
