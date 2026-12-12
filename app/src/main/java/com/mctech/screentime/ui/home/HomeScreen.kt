@@ -87,7 +87,7 @@ fun HomeScreen(nav: NavController, modifier: Modifier = Modifier) {
         tick++
     }
 
-    // Refresh once a minute while the screen is visible – nothing runs in the background.
+    // Refresh every minute while visible
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -100,7 +100,7 @@ fun HomeScreen(nav: NavController, modifier: Modifier = Modifier) {
         if (!Permissions.hasUsageAccess(ctx)) return@LaunchedEffect
         withContext(Dispatchers.Default) {
             val today = g.usage.today()
-            val excluded = g.usage.excluded()
+            val excluded = g.usage.excluded() + g.settings.current.statsExcluded
             totalToday = today.apps.filterKeys { it !in excluded }.values.sumOf { it.ms }
             val now = System.currentTimeMillis()
             statuses = r.values.map { rule ->

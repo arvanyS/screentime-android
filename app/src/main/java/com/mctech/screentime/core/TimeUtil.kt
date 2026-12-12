@@ -2,14 +2,13 @@ package com.mctech.screentime.core
 
 import android.content.Context
 import com.mctech.screentime.R
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
-/** Days are represented as epoch-day ints, weeks start on Monday. */
+/** Epoch-day helpers, Monday first */
 object TimeUtil {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
@@ -35,11 +34,10 @@ object TimeUtil {
     fun nextHourBoundary(ms: Long): Long =
         Instant.ofEpochMilli(ms).atZone(zone).truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
 
-    /** Start of the minute containing [ms]. */
+    /** Start of the minute */
     fun minuteFloor(ms: Long): Long =
         Instant.ofEpochMilli(ms).atZone(zone).truncatedTo(ChronoUnit.MINUTES).toInstant().toEpochMilli()
 
-    fun isMonday(day: Int) = date(day).dayOfWeek == DayOfWeek.MONDAY
 
     fun formatDuration(context: Context, ms: Long): String {
         val totalMin = (ms / 60_000L).coerceAtLeast(0)

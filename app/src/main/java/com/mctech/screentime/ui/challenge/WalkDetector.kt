@@ -2,14 +2,7 @@ package com.mctech.screentime.ui.challenge
 
 import kotlin.math.sqrt
 
-/**
- * Counts steps from the accelerometer and ignores shaking. Hardware step sensors were dropped
- * because they also count a phone shaken in the hand. A peak counts as a step only if:
- *  - it is mainly vertical (along gravity), as walking is, while shaking is mostly sideways;
- *  - it is not violent (> 13 m/s²) and not too close to the previous peak (fast shaking);
- *  - it continues a regular rhythm (0.3–1.4 s apart, each interval similar to the previous one).
- * The first [WARMUP] steps of a rhythm are held back and only credited once the rhythm holds.
- */
+/** Accelerometer steps, ignores shaking */
 class WalkDetector(private val onStep: () -> Unit) {
     private val grav = FloatArray(3)
     private var init = false
@@ -27,7 +20,7 @@ class WalkDetector(private val onStep: () -> Unit) {
 
     private val v = FloatArray(3)
 
-    /** One accelerometer sample (m/s²) at time [t] in milliseconds. */
+    /** One sample (m/s², ms) */
     fun feed(x: Float, y: Float, z: Float, t: Long) {
         v[0] = x; v[1] = y; v[2] = z
         if (!init) {
@@ -35,7 +28,7 @@ class WalkDetector(private val onStep: () -> Unit) {
             init = true
             return
         }
-        for (i in 0..2) grav[i] += 0.025f * (v[i] - grav[i]) // gravity estimate (~0.8 s at 50 Hz)
+        for (i in 0..2) grav[i] += 0.025f * (v[i] - grav[i]) // gravity estimate
         val gNorm = sqrt(grav[0] * grav[0] + grav[1] * grav[1] + grav[2] * grav[2])
         if (gNorm < 1f) return
         val lx = v[0] - grav[0]
@@ -71,7 +64,7 @@ class WalkDetector(private val onStep: () -> Unit) {
         val regular = interval in 300..1400 &&
             (lastInterval == 0L || (interval.toFloat() / lastInterval) in 0.6f..1.65f)
         if (!regular) {
-            // This peak may be the first step of a new rhythm.
+            // May start a new rhythm
             streak = 1
             pending = 1
             lastInterval = 0

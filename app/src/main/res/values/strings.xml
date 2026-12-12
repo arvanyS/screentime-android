@@ -13,10 +13,8 @@
     <string name="fmt_hours">%d h</string>
     <string name="fmt_hours_minutes">%1$d h %2$d min</string>
     <string name="fmt_less_than_minute">&lt;1 min</string>
-    <string name="fmt_seconds">%d s</string>
 
     <!-- Common -->
-    <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
@@ -26,7 +24,6 @@
     <string name="grant">Grant</string>
     <string name="fix">Fix</string>
     <string name="search">Search apps</string>
-    <string name="system">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
     <string name="easy">Easy</string>
@@ -34,8 +31,6 @@
     <string name="hard">Hard</string>
     <string name="short_">Short</string>
     <string name="long_">Long</string>
-    <string name="hours">Hours</string>
-    <string name="minutes">Minutes</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="this_week">This week</string>
@@ -44,11 +39,6 @@
     <string name="open_settings">Open settings</string>
     <string name="mark_done">I did it</string>
     <string name="mark_undone">Undo</string>
-    <string name="all_day">All day</string>
-    <string name="days_every">Every day</string>
-    <string name="days_weekdays">Weekdays</string>
-    <string name="days_weekend">Weekend</string>
-    <string name="days_none">No days selected</string>
 
     <!-- Tabs -->
     <string name="tab_limits">Limits</string>
@@ -115,7 +105,7 @@
     <string name="reason_weekly_launches">You have opened this app as often as allowed this week.</string>
     <string name="toast_blocked">%s is locked by Screen Time</string>
     <string name="protect_title">Protected setting</string>
-    <string name="protect_message">Strict mode protects the settings that could switch Screen Time off. Solve the protection challenge to get 3 minutes of access.</string>
+    <string name="protect_message">Strict mode protects Screen Time\'s app info page and uninstall dialog. Solve the protection challenge to get 3 minutes of access.</string>
     <string name="protect_back">Go back</string>
     <string name="protect_solve">Solve the challenge</string>
     <string name="protection_pass_granted">Protected settings are unlocked for 3 minutes.</string>
@@ -205,16 +195,15 @@
     <string name="set_launch_grace_hint">Coming back to an app within this time is not counted as a new open.</string>
     <string name="set_protection">Protection</string>
     <string name="set_strict">Hard to remove (strict mode)</string>
-    <string name="set_strict_hint">Blocks the settings screens that could disable Screen Time (app info, uninstall, accessibility, date &amp; time).</string>
+    <string name="set_strict_hint">Blocks only Screen Time\'s own app info page and uninstall dialog.</string>
     <string name="set_protection_challenge">Protection challenge</string>
     <string name="protection_challenge_hint">This challenge is asked when you loosen a limit, change protected settings or open a protected system screen in strict mode.</string>
     <string name="strict_dialog_title">Enable strict mode?</string>
-    <string name="strict_dialog_text">Screen Time will block its own app info page, uninstall dialogs, the accessibility / usage access pages and date &amp; time settings. Turning strict mode off requires the protection challenge.</string>
+    <string name="strict_dialog_text">Screen Time will block its own app info page (force stop, uninstall) and its uninstall dialogs. Other settings stay open. Turning strict mode off requires the protection challenge.</string>
     <string name="set_privacy">Privacy</string>
     <string name="set_hide_icon">Hide from home screen</string>
     <string name="set_hide_icon_hint">Open Screen Time from the Quick Settings tile or its notification.</string>
-    <string name="set_hide_icon_need_tile">Add the Quick Settings tile first, so you can still open the app.</string>
-    <string name="set_add_tile">Add Quick Settings tile</string>
+    <string name="set_hide_icon_need_tile">Turning this on adds the Quick Settings tile first, so you can still open the app.</string>
     <string name="set_tile_manual">Or: pull down Quick Settings → edit (pencil) → drag the Screen Time tile in.</string>
     <string name="set_barcodes">Barcodes</string>
     <string name="set_backup">Backup</string>
@@ -277,7 +266,7 @@
     <string name="summary_top">Most used: %1$s (%2$s)</string>
     <string name="tile_subtitle">%d limits</string>
     <string name="rule_forbidden">Forbidden times</string>
-    <string name="rule_forbidden_hint">Drag along the ring from one hour to another to add a forbidden range. Tap a red range to remove it.</string>
+    <string name="rule_forbidden_hint">Drag along the ring to add a forbidden range. Drag a white end to make it longer or shorter, tap it to remove it.</string>
     <string name="rule_forbidden_total">forbidden</string>
     <string name="rule_forbidden_empty">No forbidden time yet</string>
     <string name="challenge_title_loosen">Loosen %s limits</string>
@@ -286,4 +275,25 @@
     <string name="set_warn_hint">Minutes before the limit, comma separated (e.g. 5, 1)</string>
     <string name="theme_system">Follow system</string>
     <string name="lang_system">System language</string>
+    <string name="walk_permission_needed">Allow physical activity access so the phone\'s step sensor can count your steps.</string>
+    <string name="walk_no_sensor">This phone has no sensor that can count steps.</string>
+    <string name="ch_wait">Wait</string>
+    <string name="ch_wait_minutes">Wait time</string>
+    <string name="ch_wait_value">%d min</string>
+    <string name="wait_title">Wait %d minutes</string>
+    <string name="wait_hint">Keep this screen open until the countdown ends. Leaving it cancels the challenge.</string>
+    <string name="rule_saved">Saved</string>
+    <string name="rule_no_challenge_title">No challenge</string>
+    <string name="rule_no_challenge_text">You haven\'t added any challenge. Are you sure?</string>
+    <string name="rule_discard_title">Discard changes?</string>
+    <string name="rule_discard_text">Your changes have not been saved.</string>
+    <string name="rule_discard">Discard</string>
+    <string name="math_switched">You left the window, so the question was changed.</string>
+    <string name="app_stats_exclude">Don\'t count in screen time</string>
+    <string name="app_stats_exclude_hint">This app\'s usage is left out of your total screen time and charts. Its limits still apply.</string>
+    <string name="stats_not_counted">not counted</string>
+    <string name="perm_denied_help">If no permission prompt appears, allow it in Settings: %1$s. Then start the challenge again.</string>
+    <string name="perm_open_privacy">Open privacy settings</string>
+    <string name="perm_path_camera">Privacy → Permission manager → Camera → Screen Time</string>
+    <string name="perm_path_activity">Privacy → Permission manager → Physical activity → Screen Time</string>
 </resources>

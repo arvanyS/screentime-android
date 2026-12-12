@@ -40,7 +40,9 @@ import com.mctech.screentime.core.TimeUtil
 import com.mctech.screentime.data.db.EventType
 import com.mctech.screentime.graph
 import com.mctech.screentime.ui.Routes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mctech.screentime.ui.components.AppIcon
+import com.mctech.screentime.ui.components.CheckRow
 import com.mctech.screentime.ui.components.SectionCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,6 +139,14 @@ fun AppStatsScreen(pkg: String, nav: NavController) {
                     Tile(stringResource(R.string.stats_unlocked), (d.events[EventType.UNLOCKED_DAY] ?: 0).toString(), Modifier.weight(1f))
                 }
                 Text(stringResource(R.string.app_stats_30d_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val settings by g.settings.settings.collectAsStateWithLifecycle()
+            val notCounted = pkg in settings.statsExcluded
+            SectionCard {
+                CheckRow(stringResource(R.string.app_stats_exclude), notCounted, { v ->
+                    g.settings.update { it.copy(statsExcluded = if (v) it.statsExcluded + pkg else it.statsExcluded - pkg) }
+                })
+                Text(stringResource(R.string.app_stats_exclude_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

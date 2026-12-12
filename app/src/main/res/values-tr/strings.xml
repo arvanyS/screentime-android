@@ -11,9 +11,7 @@
     <string name="fmt_hours">%d sa</string>
     <string name="fmt_hours_minutes">%1$d sa %2$d dk</string>
     <string name="fmt_less_than_minute">&lt;1 dk</string>
-    <string name="fmt_seconds">%d sn</string>
 
-    <string name="ok">Tamam</string>
     <string name="cancel">İptal</string>
     <string name="save">Kaydet</string>
     <string name="delete">Sil</string>
@@ -23,7 +21,6 @@
     <string name="grant">İzin ver</string>
     <string name="fix">Düzelt</string>
     <string name="search">Uygulama ara</string>
-    <string name="system">Sistem</string>
     <string name="light">Aydınlık</string>
     <string name="dark">Karanlık</string>
     <string name="easy">Kolay</string>
@@ -31,8 +28,6 @@
     <string name="hard">Zor</string>
     <string name="short_">Kısa</string>
     <string name="long_">Uzun</string>
-    <string name="hours">Saat</string>
-    <string name="minutes">Dakika</string>
     <string name="today">Bugün</string>
     <string name="yesterday">Dün</string>
     <string name="this_week">Bu hafta</string>
@@ -41,11 +36,6 @@
     <string name="open_settings">Ayarları aç</string>
     <string name="mark_done">Yaptım</string>
     <string name="mark_undone">Geri al</string>
-    <string name="all_day">Tüm gün</string>
-    <string name="days_every">Her gün</string>
-    <string name="days_weekdays">Hafta içi</string>
-    <string name="days_weekend">Hafta sonu</string>
-    <string name="days_none">Gün seçilmedi</string>
 
     <string name="tab_limits">Limitler</string>
     <string name="tab_stats">İstatistik</string>
@@ -106,7 +96,7 @@
     <string name="reason_weekly_launches">Bu uygulamayı bu hafta izin verilen sayıda açtın.</string>
     <string name="toast_blocked">%s, Screen Time tarafından kilitlendi</string>
     <string name="protect_title">Korunan ayar</string>
-    <string name="protect_message">Katı mod, Screen Time\'ı kapatmaya yarayabilecek ayarları korur. 3 dakikalık erişim için koruma zorluğunu çöz.</string>
+    <string name="protect_message">Katı mod, Screen Time\'ın uygulama bilgisi sayfasını ve kaldırma penceresini korur. 3 dakikalık erişim için koruma zorluğunu çöz.</string>
     <string name="protect_back">Geri dön</string>
     <string name="protect_solve">Zorluğu çöz</string>
     <string name="protection_pass_granted">Korunan ayarlar 3 dakikalığına açıldı.</string>
@@ -192,16 +182,15 @@
     <string name="set_launch_grace_hint">Bu süre içinde uygulamaya geri dönmek yeni açılış sayılmaz.</string>
     <string name="set_protection">Koruma</string>
     <string name="set_strict">Kaldırılması zor (katı mod)</string>
-    <string name="set_strict_hint">Screen Time\'ı kapatmaya yarayabilecek ayar ekranlarını engeller (uygulama bilgisi, kaldırma, erişilebilirlik, tarih &amp; saat).</string>
+    <string name="set_strict_hint">Sadece Screen Time\'ın kendi uygulama bilgisi sayfasını ve kaldırma penceresini engeller.</string>
     <string name="set_protection_challenge">Koruma zorluğu</string>
     <string name="protection_challenge_hint">Katı modda bir limiti gevşettiğinde, korunan bir ayarı değiştirdiğinde veya korunan bir sistem ekranını açtığında bu zorluk sorulur.</string>
     <string name="strict_dialog_title">Katı mod açılsın mı?</string>
-    <string name="strict_dialog_text">Screen Time; kendi uygulama bilgisi sayfasını, kaldırma pencerelerini, erişilebilirlik / kullanım erişimi sayfalarını ve tarih &amp; saat ayarlarını engelleyecek. Katı modu kapatmak koruma zorluğunu gerektirir.</string>
+    <string name="strict_dialog_text">Screen Time; kendi uygulama bilgisi sayfasını (durmaya zorla, kaldır) ve kaldırma pencerelerini engelleyecek. Diğer ayarlar açık kalır. Katı modu kapatmak koruma zorluğunu gerektirir.</string>
     <string name="set_privacy">Gizlilik</string>
     <string name="set_hide_icon">Ana ekrandan gizle</string>
     <string name="set_hide_icon_hint">Screen Time\'ı Hızlı Ayarlar kutucuğundan veya bildiriminden açabilirsin.</string>
-    <string name="set_hide_icon_need_tile">Uygulamayı yine açabilmen için önce Hızlı Ayarlar kutucuğunu ekle.</string>
-    <string name="set_add_tile">Hızlı Ayarlar kutucuğu ekle</string>
+    <string name="set_hide_icon_need_tile">Açtığında, uygulamayı yine açabilmen için önce Hızlı Ayarlar kutucuğu eklenir.</string>
     <string name="set_tile_manual">Ya da: Hızlı Ayarlar\'ı aşağı çek → düzenle (kalem) → Screen Time kutucuğunu sürükleyip ekle.</string>
     <string name="set_barcodes">Barkodlar</string>
     <string name="set_backup">Yedekleme</string>
@@ -262,7 +251,7 @@
     <string name="summary_top">En çok: %1$s (%2$s)</string>
     <string name="tile_subtitle">%d limit</string>
     <string name="rule_forbidden">Yasak zamanlar</string>
-    <string name="rule_forbidden_hint">Halkada bir saatten diğerine parmağını kaydırarak yasak aralık ekle. Silmek için kırmızı aralığa dokun.</string>
+    <string name="rule_forbidden_hint">Halkada parmağını kaydırarak yasak aralık ekle. Kısaltmak ya da uzatmak için beyaz ucundan sürükle, silmek için aralığa dokun.</string>
     <string name="rule_forbidden_total">yasak</string>
     <string name="rule_forbidden_empty">Henüz yasak zaman yok</string>
     <string name="challenge_title_loosen">%s limitlerini gevşet</string>
@@ -271,4 +260,25 @@
     <string name="set_warn_hint">Limitten kaç dakika önce, virgülle ayır (örn. 5, 1)</string>
     <string name="theme_system">Sistem</string>
     <string name="lang_system">Sistem dili</string>
+    <string name="walk_permission_needed">Telefonun adım sensörünün adımlarını sayabilmesi için fiziksel aktivite iznini ver.</string>
+    <string name="walk_no_sensor">Bu telefonda adım sayabilen bir sensör yok.</string>
+    <string name="ch_wait">Bekleme</string>
+    <string name="ch_wait_minutes">Bekleme süresi</string>
+    <string name="ch_wait_value">%d dk</string>
+    <string name="wait_title">%d dakika bekle</string>
+    <string name="wait_hint">Geri sayım bitene kadar bu ekranı açık tut. Ekrandan çıkarsan zorluk iptal olur.</string>
+    <string name="rule_saved">Kaydedildi</string>
+    <string name="rule_no_challenge_title">Zorluk yok</string>
+    <string name="rule_no_challenge_text">Hiçbir zorluk eklemediniz. Emin misiniz?</string>
+    <string name="rule_discard_title">Değişiklikler kaydedilmesin mi?</string>
+    <string name="rule_discard_text">Yaptığın değişiklikler henüz kaydedilmedi.</string>
+    <string name="rule_discard">Kaydetmeden çık</string>
+    <string name="math_switched">Pencereden ayrıldığın için soru değiştirildi.</string>
+    <string name="app_stats_exclude">Ekran süresine dahil etme</string>
+    <string name="app_stats_exclude_hint">Bu uygulamanın kullanımı toplam ekran süresine ve grafiklere eklenmez. Limitleri yine geçerlidir.</string>
+    <string name="stats_not_counted">dahil değil</string>
+    <string name="perm_denied_help">İzin penceresi açılmıyorsa Ayarlar\'dan izin ver: %1$s. Sonra zorluğu yeniden başlat.</string>
+    <string name="perm_open_privacy">Gizlilik ayarlarını aç</string>
+    <string name="perm_path_camera">Gizlilik → İzin yöneticisi → Kamera → Screen Time</string>
+    <string name="perm_path_activity">Gizlilik → İzin yöneticisi → Fiziksel aktivite → Screen Time</string>
 </resources>

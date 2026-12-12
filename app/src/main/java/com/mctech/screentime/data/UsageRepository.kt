@@ -23,7 +23,7 @@ class AppUsage {
 
 class RangeUsage(
     val apps: Map<String, AppUsage>,
-    /** Foreground time of non-system apps per hour of day. */
+    /** Per-hour foreground time */
     val hourly: LongArray,
     val unlocks: Int,
 ) {
@@ -31,10 +31,7 @@ class RangeUsage(
     companion object { val EMPTY = RangeUsage(emptyMap(), LongArray(24), 0) }
 }
 
-/**
- * Screen time is read from the system's UsageEvents (single source of truth, survives restarts).
- * Completed days are snapshotted into Room because the system only keeps ~1 week of events.
- */
+/** Usage from UsageEvents, history in Room */
 class UsageRepository(
     private val context: Context,
     private val db: AppDatabase,
@@ -46,13 +43,13 @@ class UsageRepository(
 
     @Volatile private var excludedCache: Set<String>? = null
 
-    /** Launchers, keyboards and system UI are not counted as "apps" in statistics. */
+    /** Packages not counted as apps */
     fun excluded(): Set<String> = excludedCache ?: buildExcluded().also { excludedCache = it }
 
     fun invalidateExcluded() { excludedCache = null }
 
     private fun buildExcluded(): Set<String> {
-        // System dialogs (permission prompts, share sheet…) are not "apps" the user spends time in.
+        // System dialogs aren't apps
         val set = hashSetOf(context.packageName, "com.android.systemui", "android")
         set += com.mctech.screentime.service.GuardService.SYSTEM_OVERLAYS
         val pm = context.packageManager
@@ -69,13 +66,15 @@ class UsageRepository(
 
     private val graceMs get() = settings.current.launchGraceSec * 1000L
 
-    /** Parses usage events between [start] and [end]. Runs on the caller's thread. */
+    /** Parses usage events */
     fun compute(start: Long, end: Long): RangeUsage {
         val now = System.currentTimeMillis()
         val stop = minOf(end, now)
         if (stop <= start) return RangeUsage.EMPTY
         val events = runCatching { usm.queryEvents(start, stop) }.getOrNull() ?: return RangeUsage.EMPTY
         val excluded = excluded()
+        // User-excluded apps too
+        val hourlyExcluded = excluded + settings.current.statsExcluded
         val grace = graceMs
         val apps = HashMap<String, AppUsage>()
         val hourly = LongArray(24)
@@ -90,7 +89,7 @@ class UsageRepository(
             val a = apps.getOrPut(pkg) { AppUsage() }
             a.ms += t - s
             a.lastEnd = t
-            if (pkg !in excluded) {
+            if (pkg !in hourlyExcluded) {
                 var cur = s
                 while (cur < t) {
                     val seg = minOf(t, TimeUtil.nextHourBoundary(cur))
@@ -125,7 +124,7 @@ class UsageRepository(
                 ACTIVITY_PAUSED, ACTIVITY_STOPPED -> {
                     val set = resumed[pkg]
                     if (set.isNullOrEmpty()) {
-                        // App was already in the foreground when the range started.
+                        // Already in front at start
                         if (!stateKnown && pkg !in seen && e.eventType == ACTIVITY_PAUSED) {
                             add(pkg, start, t)
                         }
@@ -150,7 +149,7 @@ class UsageRepository(
 
     suspend fun today(): RangeUsage = withContext(Dispatchers.Default) { computeDay(TimeUtil.today()) }
 
-    /** Saves every completed day that is not in the database yet. Cheap when already up to date. */
+    /** Snapshots completed days */
     suspend fun ensureHistory() = withContext(Dispatchers.IO) {
         val today = TimeUtil.today()
         if (state.lastSnapshotDay >= today - 1) return@withContext
@@ -171,7 +170,7 @@ class UsageRepository(
         }
     }
 
-    /** Usage of [pkg] this week (Monday..today), today's part computed live. */
+    /** This week's usage */
     suspend fun weekMs(pkg: String, todayMs: Long): Long {
         val today = TimeUtil.today()
         val ws = TimeUtil.weekStart(today)
@@ -181,7 +180,7 @@ class UsageRepository(
     }
 
     private companion object {
-        // Constants that are not exposed on every API level as named fields.
+        // Raw event type values
         const val ACTIVITY_RESUMED = 1
         const val ACTIVITY_PAUSED = 2
         const val ACTIVITY_STOPPED = 23

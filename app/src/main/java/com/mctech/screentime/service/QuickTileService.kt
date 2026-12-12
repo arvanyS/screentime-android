@@ -11,7 +11,7 @@ import com.mctech.screentime.R
 import com.mctech.screentime.graph
 import com.mctech.screentime.ui.MainActivity
 
-/** Opens the app from Quick Settings – the main entry point when the launcher icon is hidden. */
+/** Quick Settings entry point */
 class QuickTileService : TileService() {
 
     override fun onTileAdded() {
@@ -21,7 +21,7 @@ class QuickTileService : TileService() {
     override fun onTileRemoved() {
         val g = applicationContext.graph
         g.state.tileAdded = false
-        // Never leave the user without a way into the app.
+        // Keep a way into the app
         if (g.settings.current.hideIcon) {
             g.settings.update { it.copy(hideIcon = false) }
             AppControl.setLauncherIconVisible(this, true)

@@ -6,10 +6,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * Synthetic accelerometer traces at 50 Hz. Gravity sits on the y axis (phone held upright or in a
- * trouser pocket). Walking = one vertical bump per step; shaking = sideways, too fast or too violent.
- */
+/** Synthetic 50 Hz accelerometer traces */
 class WalkDetectorTest {
     private val g = 9.81f
     private val hz = 50
@@ -44,7 +41,7 @@ class WalkDetectorTest {
         val steps = run(60) { t, r ->
             val phase = 2 * PI * cadence * t
             Triple(
-                1.2f * sin(phase / 2).toFloat() + noise(r), // hip sway, half the step rate
+                1.2f * sin(phase / 2).toFloat() + noise(r), // hip sway
                 g + 4f * sin(phase).toFloat() + noise(r),
                 2.5f * sin(phase + 1.2).toFloat() + noise(r), // forward push
             )
@@ -85,7 +82,7 @@ class WalkDetectorTest {
 
     @Test
     fun randomJoltsAreIgnored() {
-        // Irregular single bumps (phone handled, put down, picked up …).
+        // Irregular single bumps
         val bumps = Random(7).let { r -> generateSequence(0.5) { it + 0.25 + r.nextDouble() * 2.0 }.takeWhile { it < 30 }.toList() }
         val steps = run(30) { t, r ->
             val bump = bumps.any { kotlin.math.abs(t - it) < 0.12 }

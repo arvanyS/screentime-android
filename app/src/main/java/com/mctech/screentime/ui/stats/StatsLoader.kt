@@ -9,7 +9,14 @@ import kotlinx.coroutines.withContext
 
 enum class Period { DAY, WEEK, MONTH }
 
-data class AppStat(val pkg: String, val label: String, val ms: Long, val launches: Int)
+data class AppStat(
+    val pkg: String,
+    val label: String,
+    val ms: Long,
+    val launches: Int,
+    /** Listed, not counted in totals */
+    val excluded: Boolean = false,
+)
 
 class StatsData(
     val from: Int,
@@ -20,11 +27,11 @@ class StatsData(
     val unlocks: Int,
     val launches: Int,
     val apps: List<AppStat>,
-    /** DAY: 24 hourly values, otherwise one value per day of the period. */
+    /** Hourly or daily values */
     val bars: List<Long>,
-    /** 7 × 24, weekday × hour. */
+    /** Weekday × hour */
     val heat: Array<LongArray>,
-    /** Event type → count within the period. */
+    /** Event type → count */
     val events: Map<Int, Int>,
     val streak: Int,
     val allTimeSteps: Long,
@@ -36,7 +43,7 @@ fun periodRange(period: Period, anchor: Int): Pair<Int, Int> = when (period) {
     Period.MONTH -> TimeUtil.monthStart(anchor) to TimeUtil.monthEnd(anchor)
 }
 
-/** Combines snapshotted history (Room) with a live computation for today. */
+/** History plus live today */
 object StatsLoader {
 
     suspend fun load(g: AppGraph, period: Period, anchor: Int, hasUsageAccess: Boolean): StatsData = withContext(Dispatchers.IO) {
@@ -46,6 +53,8 @@ object StatsLoader {
         if (hasUsageAccess) g.usage.ensureHistory()
         val dao = g.db.usage()
         val excluded = g.usage.excluded()
+        val userExcluded = g.settings.current.statsExcluded
+        val exceptList = userExcluded.toList()
 
         val live: RangeUsage? = if (hasUsageAccess && to == today && from <= today) g.usage.computeDay(today) else null
         val pastEnd = minOf(to, today - 1)
@@ -60,14 +69,15 @@ object StatsLoader {
             perApp[pkg] = (cur.first + u.ms) to (cur.second + u.launches)
         }
         val apps = perApp.filter { it.value.first > 0 }
-            .map { AppStat(it.key, g.appInfo.label(it.key), it.value.first, it.value.second) }
-            .sortedByDescending { it.ms }
-        val total = apps.sumOf { it.ms }
+            .map { AppStat(it.key, g.appInfo.label(it.key), it.value.first, it.value.second, it.key in userExcluded) }
+            .sortedWith(compareBy<AppStat> { it.excluded }.thenByDescending { it.ms })
+        val counted = apps.filter { !it.excluded }
+        val total = counted.sumOf { it.ms }
 
         // Per day totals
         val perDay = HashMap<Int, Long>()
-        if (hasPast) dao.perDay(from, pastEnd).forEach { perDay[it.day] = it.ms }
-        if (live != null) perDay[today] = live.apps.filterKeys { it !in excluded }.values.sumOf { it.ms }
+        if (hasPast) dao.perDay(from, pastEnd, exceptList).forEach { perDay[it.day] = it.ms }
+        if (live != null) perDay[today] = live.apps.filterKeys { it !in excluded && it !in userExcluded }.values.sumOf { it.ms }
 
         // Hourly + heatmap
         val heat = Array(7) { LongArray(24) }
@@ -91,11 +101,11 @@ object StatsLoader {
         var unlocks = if (hasPast) dao.metas(from, pastEnd).sumOf { it.unlocks } else 0
         if (live != null) unlocks += live.unlocks
 
-        // Previous period for comparison (always fully in the past)
+        // Previous period
         val len = rangeEnd - from + 1
         val prevFrom = if (period == Period.MONTH) TimeUtil.monthStart(from - 1) else from - len
         val prevTo = from - 1
-        val prevTotal = dao.perDay(prevFrom, prevTo).sumOf { it.ms }
+        val prevTotal = dao.perDay(prevFrom, prevTo, exceptList).sumOf { it.ms }
 
         val daysElapsed = (to - from + 1).coerceAtLeast(1)
         val events = g.db.events().countsByType(from, to).associate { it.type to it.count }
@@ -103,13 +113,13 @@ object StatsLoader {
         StatsData(
             from = from, to = to, total = total, prevTotal = prevTotal,
             dailyAverage = total / daysElapsed,
-            unlocks = unlocks, launches = apps.sumOf { it.launches },
+            unlocks = unlocks, launches = counted.sumOf { it.launches },
             apps = apps, bars = bars, heat = heat, events = events,
             streak = streak(g, today), allTimeSteps = g.db.events().sumAll(EventType.STEPS),
         )
     }
 
-    /** Consecutive days (up to today) without using extra time or unlocking an app. */
+    /** Days without extra time or unlock */
     private suspend fun streak(g: AppGraph, today: Int): Int {
         val first = g.state.firstRunDay.takeIf { it != Int.MIN_VALUE } ?: today
         val bad = g.db.events().daysWith(listOf(EventType.EXTRA_GRANTED, EventType.UNLOCKED_DAY), first).toHashSet()

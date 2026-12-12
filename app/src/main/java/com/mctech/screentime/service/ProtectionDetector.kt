@@ -3,13 +3,9 @@ package com.mctech.screentime.service
 import android.view.accessibility.AccessibilityNodeInfo
 import com.mctech.screentime.core.norm
 
-/**
- * Recognises the system screens that could be used to switch the protection off
- * (app info, uninstall dialogs, accessibility / usage access pages, date & time).
- * Works on text, so it is independent of the OEM's view ids (tested layouts: AOSP, HyperOS).
- */
+/** Detects app info and uninstall screens */
 object ProtectionDetector {
-    /** The app label is "Screen Time"; the old spelling is kept for safety. */
+    /** App label, old spelling too */
     private val LABELS = listOf("screen time", "screentime")
     private fun String.hasLabel() = LABELS.any { contains(it) }
 
@@ -22,28 +18,18 @@ object ProtectionDetector {
         "com.android.vending",
     )
 
+    /** App info and uninstall words */
     private val KEYWORDS = listOf(
-        "kaldir", "uninstall", "durmaya zorla", "zorla durdur", "force stop", "devre disi", "disable",
-        "deactivate", "verileri temizle", "clear data", "clear storage", "depolama", "storage",
-        "izinler", "permissions", "kullanim erisimi", "usage access", "kisayol", "shortcut",
-        "pil tasarrufu", "battery saver", "battery",
+        "kaldir", "uninstall", "durmaya zorla", "zorla durdur", "force stop",
     )
-    private val DATE_TITLES = listOf("tarih ve saat", "tarih & saat", "date & time", "date and time")
-    private val DATE_KEYS = listOf("otomatik", "automatic", "saat dilimi", "time zone", "saati ayarla", "set time")
-    private val LAUNCHER_KEYS = listOf("kaldir", "uninstall", "sil", "delete", "remove")
+    private val LAUNCHER_KEYS = listOf("kaldir", "uninstall", "sil", "delete")
 
-    fun isProtectedScreen(root: AccessibilityNodeInfo, pkg: String, launcherMode: Boolean): Boolean {
+    fun isProtectedScreen(root: AccessibilityNodeInfo, launcherMode: Boolean): Boolean {
         val texts = collectTexts(root)
         if (launcherMode) {
             return texts.any { t -> t.hasLabel() && LAUNCHER_KEYS.any { t.contains(it) } }
         }
-        val hasLabel = texts.any { it.hasLabel() }
-        if (hasLabel && texts.any { t -> KEYWORDS.any { t.contains(it) } }) return true
-        if (pkg == "com.android.settings" &&
-            texts.any { t -> DATE_TITLES.any { t.contains(it) } } &&
-            texts.any { t -> DATE_KEYS.any { t.contains(it) } }
-        ) return true
-        return false
+        return texts.any { it.hasLabel() } && texts.any { t -> KEYWORDS.any { t.contains(it) } }
     }
 
     private fun collectTexts(root: AccessibilityNodeInfo, limit: Int = 400): List<String> {

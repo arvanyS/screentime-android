@@ -12,12 +12,12 @@ enum class LimitKind { TIME, SCHEDULE }
 sealed interface Evaluation {
     data class Blocked(val reason: BlockReason) : Evaluation
     data class Allowed(
-        /** Time until the app gets blocked, null if no time based limit applies. */
+        /** Time until blocked */
         val remainingMs: Long?,
         val kind: LimitKind?,
-        /** When the service must evaluate again (limit end or midnight). */
+        /** Next evaluation time */
         val recheckAt: Long?,
-        /** Launches left after this one, null if no launch limit applies. */
+        /** Launches left after this one */
         val launchesLeft: Int?,
     ) : Evaluation
 }
@@ -36,7 +36,7 @@ object RuleEngine {
     fun isBlockedAt(rule: AppRule, ms: Long): Boolean =
         rule.isBlockedAt(TimeUtil.weekdayIndex(TimeUtil.dayOf(ms)), TimeUtil.minuteOfDay(ms))
 
-    /** Milliseconds until the next forbidden minute (scans up to 2 days, minute by minute). */
+    /** Time until next forbidden minute */
     fun scheduleRemaining(rule: AppRule, now: Long): Long? {
         var weekday = TimeUtil.weekdayIndex(TimeUtil.dayOf(now))
         var minute = TimeUtil.minuteOfDay(now)
@@ -96,7 +96,7 @@ object RuleEngine {
         return Evaluation.Allowed(remaining, kind, recheck, launchesLeft)
     }
 
-    // --- "Is this change loosening the restrictions?" ------------------------------------------
+    // Loosening checks
 
     private fun forbiddenMinutes(rule: AppRule): BitSet {
         val bits = BitSet(7 * MINUTES_PER_DAY)
@@ -126,7 +126,7 @@ object RuleEngine {
 
     fun isLooser(old: AppSettings, new: AppSettings): Boolean {
         if (old.strictMode && !new.strictMode) return true
-        // Without extra time a solved challenge unlocks the app for the whole day.
+        // No extra time = whole-day unlock
         if (old.extraTimeEnabled && !new.extraTimeEnabled) return true
         if (old.extraTimeEnabled && new.extraTimeEnabled && (
                 new.extraTimeMinutes > old.extraTimeMinutes || new.extraTimeDailyMax > old.extraTimeDailyMax ||
@@ -138,10 +138,9 @@ object RuleEngine {
     }
 }
 
-/** Short-lived permission to change protected things after solving the protection challenge. */
+/** Short pass after protection challenge */
 object ProtectionPass {
     @Volatile private var until = 0L
     fun isActive() = System.currentTimeMillis() < until
     fun grant(minutes: Int = 3) { until = System.currentTimeMillis() + minutes * 60_000L }
-    fun revoke() { until = 0 }
 }

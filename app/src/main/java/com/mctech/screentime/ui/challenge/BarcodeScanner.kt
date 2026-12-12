@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,14 +47,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
-/** Camera preview + ML Kit barcode detection. The camera only runs while this is on screen. */
+/** Camera barcode scanner */
 @OptIn(ExperimentalGetImage::class)
 @Composable
 fun BarcodeScanner(modifier: Modifier = Modifier, onDetected: (String) -> Unit) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(Permissions.hasCamera(ctx)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var denied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; denied = !it }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = Permissions.hasCamera(ctx) }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
     val callback by rememberUpdatedState(onDetected)
 
@@ -60,6 +64,7 @@ fun BarcodeScanner(modifier: Modifier = Modifier, onDetected: (String) -> Unit) 
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.camera_needed), style = MaterialTheme.typography.bodyLarge)
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.grant)) }
+            if (denied) PermissionDeniedHelp(R.string.perm_path_camera)
         }
         return
     }

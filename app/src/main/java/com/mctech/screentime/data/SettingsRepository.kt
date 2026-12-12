@@ -12,10 +12,7 @@ val AppJson = Json {
     coerceInputValues = true
 }
 
-/**
- * Settings live in memory as a StateFlow (instant synchronous reads for the service)
- * and are persisted as one JSON string.
- */
+/** In-memory settings, saved as JSON */
 class SettingsRepository(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
@@ -37,7 +34,7 @@ class SettingsRepository(context: Context) {
     private companion object { const val KEY = "settings_json" }
 }
 
-/** Small internal flags that are never exported. */
+/** Internal flags, never exported */
 class StateStore(context: Context) {
     private val prefs = context.getSharedPreferences("state", Context.MODE_PRIVATE)
 

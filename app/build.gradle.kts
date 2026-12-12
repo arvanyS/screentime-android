@@ -21,10 +21,10 @@ android {
         applicationId = "com.mctech.screentime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         vectorDrawables { useSupportLibrary = true }
-        // The phone is arm64; armeabi-v7a kept for older devices. Keeps ML Kit native libs small.
+        // arm64 + armeabi-v7a only
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -41,7 +41,7 @@ android {
 
     buildTypes {
         debug {
-            // Lets debug builds run on the x86_64 emulator too.
+            // x86_64 for the emulator
             ndk { abiFilters += "x86_64" }
         }
         release {
@@ -73,7 +73,7 @@ android {
         }
     }
     lint {
-        // False positive with Kotlin 2.0: both produceState lambdas do assign `value`.
+        // Kotlin 2.0 false positive
         disable += "ProduceStateDoesNotAssignValue"
     }
 }

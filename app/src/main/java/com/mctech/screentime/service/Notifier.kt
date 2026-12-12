@@ -49,7 +49,7 @@ class Notifier(context: Context) {
         .setSmallIcon(R.drawable.ic_notification)
         .setContentIntent(openApp())
 
-    /** Persistent, silent status notification. Also a way back into the app when the icon is hidden. */
+    /** Silent ongoing status */
     fun idle(activeRules: Int, strict: Boolean) {
         val key = "idle|$activeRules|$strict"
         if (key == lastStatusKey) return
@@ -64,7 +64,7 @@ class Notifier(context: Context) {
             .setPriority(NotificationCompat.PRIORITY_LOW))
     }
 
-    /** Live countdown rendered by the system chronometer – no per-second updates from us. */
+    /** System-rendered countdown */
     fun countdown(label: String, endAt: Long, launchesLeft: Int?) {
         val key = "cd|$label|${endAt / 1000}|$launchesLeft"
         if (key == lastStatusKey) return

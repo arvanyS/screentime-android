@@ -8,12 +8,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.mctech.screentime.R
 import com.mctech.screentime.graph
 
-/**
- * The per-app language is applied to activities, but not to the accessibility service's
- * context (its resources follow the display configuration). Services, notifications and
- * the block overlay therefore wrap their context with the chosen language explicitly.
- * A ContextThemeWrapper keeps the wrapped context "visual", so it can host overlay views.
- */
+/** Context in the chosen app language */
 fun Context.localized(): Context {
     val tag = graph.settings.current.language.ifBlank {
         runCatching { AppCompatDelegate.getApplicationLocales().toLanguageTags() }.getOrDefault("")

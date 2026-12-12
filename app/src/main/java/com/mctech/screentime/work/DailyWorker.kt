@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Runs a few times a day: snapshots usage history, health check, weekly summary. */
+/** History, health check, weekly summary */
 class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -40,10 +40,11 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
     private suspend fun weeklySummary(context: Context, thisWeek: Int): String? {
         val dao = context.graph.db.usage()
         val ctx = context.localized()
-        val last = dao.perApp(thisWeek - 7, thisWeek - 1)
+        val skip = context.graph.settings.current.statsExcluded
+        val last = dao.perApp(thisWeek - 7, thisWeek - 1).filter { it.pkg !in skip }
         val total = last.sumOf { it.ms }
         if (total <= 0) return null
-        val before = dao.perApp(thisWeek - 14, thisWeek - 8).sumOf { it.ms }
+        val before = dao.perApp(thisWeek - 14, thisWeek - 8).filter { it.pkg !in skip }.sumOf { it.ms }
         val top = last.maxByOrNull { it.ms }
         val sb = StringBuilder(ctx.getString(R.string.summary_total, TimeUtil.formatDuration(ctx, total)))
         if (before > 0) {

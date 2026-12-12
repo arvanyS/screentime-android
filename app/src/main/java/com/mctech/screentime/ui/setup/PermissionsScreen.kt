@@ -66,7 +66,7 @@ fun PermissionsScreen(onboarding: Boolean, onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
 
-    // Re-read every time the user comes back from a settings page.
+    // Re-read on return
     val usage = remember(refresh) { Permissions.hasUsageAccess(ctx) }
     val access = remember(refresh) { Permissions.hasAccessibility(ctx) }
     val notif = remember(refresh) { Permissions.hasNotifications(ctx) }
