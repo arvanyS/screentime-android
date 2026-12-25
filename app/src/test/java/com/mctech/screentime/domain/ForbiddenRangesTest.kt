@@ -61,7 +61,7 @@ class ForbiddenRangesTest {
         val r = rule(MinuteRange(22 * 60, 7 * 60), days = friday)
         assertTrue(r.isBlockedAt(4, 23 * 60)) // Friday night
         assertTrue(r.isBlockedAt(5, 6 * 60)) // Saturday morning
-        assertFalse(r.isBlockedAt(4, 6 * 60)) // Thursday night's range
+        assertFalse(r.isBlockedAt(4, 6 * 60)) // previous day's range
         assertFalse(r.isBlockedAt(5, 23 * 60))
     }
 

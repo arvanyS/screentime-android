@@ -134,6 +134,8 @@ object RuleEngine {
         ) return true
         if (new.launchGraceSec > old.launchGraceSec) return true
         if (new.protectionChallenge.isWeakerThan(old.protectionChallenge)) return true
+        // Sleep guarded only with challenges
+        if (!old.sleep.challenge.isEmpty && new.sleep.isLooserThan(old.sleep)) return true
         return false
     }
 }

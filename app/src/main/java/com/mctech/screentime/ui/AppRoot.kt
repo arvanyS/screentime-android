@@ -33,6 +33,7 @@ import com.mctech.screentime.ui.rule.RuleEditorScreen
 import com.mctech.screentime.ui.settings.BarcodesScreen
 import com.mctech.screentime.ui.settings.ProtectionChallengeScreen
 import com.mctech.screentime.ui.setup.PermissionsScreen
+import com.mctech.screentime.ui.sleep.AdbGuideScreen
 import com.mctech.screentime.ui.stats.AppStatsScreen
 
 class ChallengeRequest(
@@ -68,6 +69,7 @@ object Routes {
     const val BARCODES = "barcodes"
     const val PERMISSIONS = "permissions"
     const val PROTECTION_CHALLENGE = "protection_challenge"
+    const val SLEEP_GUIDE = "sleep_guide"
     fun rule(pkg: String) = "rule/$pkg"
     fun appStats(pkg: String) = "appstats/$pkg"
 }
@@ -100,6 +102,7 @@ fun AppRoot(settings: AppSettings) {
                 composable(Routes.BARCODES) { BarcodesScreen(nav) }
                 composable(Routes.PERMISSIONS) { PermissionsScreen(onboarding = false, onBack = { nav.popBackStack() }) }
                 composable(Routes.PROTECTION_CHALLENGE) { ProtectionChallengeScreen(nav) }
+                composable(Routes.SLEEP_GUIDE) { AdbGuideScreen(nav) }
             }
         }
     }

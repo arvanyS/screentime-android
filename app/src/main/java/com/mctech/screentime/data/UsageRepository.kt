@@ -49,7 +49,7 @@ class UsageRepository(
     fun invalidateExcluded() { excludedCache = null }
 
     private fun buildExcluded(): Set<String> {
-        // System dialogs aren't apps
+        // Not real apps
         val set = hashSetOf(context.packageName, "com.android.systemui", "android")
         set += com.mctech.screentime.service.GuardService.SYSTEM_OVERLAYS
         val pm = context.packageManager

@@ -67,8 +67,28 @@ fun lengthLabel(l: TextLength) = stringResource(
     when (l) { TextLength.SHORT -> R.string.short_; TextLength.MEDIUM -> R.string.medium; TextLength.LONG -> R.string.long_ }
 )
 
+/** Chosen challenges in one line */
 @Composable
-fun ChallengeEditor(config: ChallengeConfig, barcodeCount: Int, onChange: (ChallengeConfig) -> Unit, onManageBarcodes: () -> Unit) {
+fun challengeSummary(config: ChallengeConfig): String {
+    val names = buildList {
+        if (config.mathEnabled) add(stringResource(R.string.ch_math))
+        if (config.textEnabled) add(stringResource(R.string.ch_text))
+        if (config.stepsEnabled) add(stringResource(R.string.ch_walk))
+        if (config.barcodeEnabled) add(stringResource(R.string.ch_barcode))
+        if (config.waitEnabled) add(stringResource(R.string.ch_wait))
+    }
+    return if (names.isEmpty()) stringResource(R.string.ch_none_short) else names.joinToString(", ")
+}
+
+@Composable
+fun ChallengeEditor(
+    config: ChallengeConfig,
+    barcodeCount: Int,
+    onChange: (ChallengeConfig) -> Unit,
+    emptyNote: String = stringResource(R.string.ch_none_warning),
+    emptyIsWarning: Boolean = true,
+    onManageBarcodes: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ToggleHeader(Icons.Rounded.Calculate, stringResource(R.string.ch_math), null, config.mathEnabled) {
             onChange(config.copy(mathEnabled = it))
@@ -112,7 +132,10 @@ fun ChallengeEditor(config: ChallengeConfig, barcodeCount: Int, onChange: (Chall
             )
         }
         if (config.isEmpty) {
-            Text(stringResource(R.string.ch_none_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            Text(
+                emptyNote, style = MaterialTheme.typography.bodySmall,
+                color = if (emptyIsWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

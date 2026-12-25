@@ -1,6 +1,12 @@
 package com.mctech.screentime.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.text.BasicTextField
@@ -95,6 +101,47 @@ fun SectionCard(
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             content()
+        }
+    }
+}
+
+/** Section card that folds from its header */
+@Composable
+fun FoldCard(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    initiallyOpen: Boolean = true,
+    /** Shown under the title while folded */
+    summary: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "fold")
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = cs.surfaceContainerLow) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { open = !open },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = cs.primary, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (!open && summary != null) {
+                        Text(summary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    stringResource(if (open) R.string.fold_collapse else R.string.fold_expand),
+                    Modifier.rotate(turn), tint = cs.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(open) {
+                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            }
         }
     }
 }

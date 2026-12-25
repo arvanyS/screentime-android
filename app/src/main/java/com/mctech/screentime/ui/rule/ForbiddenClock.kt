@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -76,9 +77,11 @@ fun ForbiddenClock(
     onRemove: (MinuteRange) -> Unit,
     onResize: (old: MinuteRange, new: MinuteRange?) -> Unit,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.error,
+    totalLabel: String = stringResource(R.string.rule_forbidden_total),
 ) {
     val ctx = LocalContext.current
-    val red = MaterialTheme.colorScheme.error
+    val red = color
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val tick = MaterialTheme.colorScheme.outlineVariant
     val primary = MaterialTheme.colorScheme.primary
@@ -113,7 +116,7 @@ fun ForbiddenClock(
                     val radius = min(size.width, size.height) / 2f
                     // Inner area scrolls the page
                     if ((down.position - c).getDistance() < radius * 0.55f) return@awaitEachGesture
-                    // Along the ring draws, radial scrolls
+                    // Tangential draws, radial scrolls
                     val slop = viewConfiguration.touchSlop
                     var tapped = true
                     while (true) {
@@ -223,13 +226,13 @@ fun ForbiddenClock(
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     color = if (total > 0) red else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(stringResource(R.string.rule_forbidden_total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(totalLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-private fun DrawScope.drawRange(r: MinuteRange, color: androidx.compose.ui.graphics.Color, c: Offset, ringR: Float, ringW: Float) {
+private fun DrawScope.drawRange(r: MinuteRange, color: Color, c: Offset, ringR: Float, ringW: Float) {
     drawArc(
         color = color,
         startAngle = r.start / 4f - 90f,

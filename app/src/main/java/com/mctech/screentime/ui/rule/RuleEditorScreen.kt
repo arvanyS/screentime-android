@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,7 +74,8 @@ import com.mctech.screentime.ui.components.ChallengeEditor
 import com.mctech.screentime.ui.components.CheckRow
 import com.mctech.screentime.ui.components.DayChips
 import com.mctech.screentime.ui.components.NumberBox
-import com.mctech.screentime.ui.components.SectionCard
+import com.mctech.screentime.ui.components.FoldCard
+import com.mctech.screentime.ui.components.challengeSummary
 import kotlinx.coroutines.launch
 
 /** Draft rule editor with save button */
@@ -206,7 +208,7 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
             }
 
             Column(Modifier.alpha(if (r.enabled) 1f else 0.6f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                SectionCard(stringResource(R.string.rule_time_limit), Icons.Rounded.Timer) {
+                FoldCard(stringResource(R.string.rule_time_limit), Icons.Rounded.Timer, summary = timeSummary(r)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DurationBox(
                             stringResource(R.string.rule_daily_limit), r.dailyLimitMin, defaultMin = 60, maxHours = 23,
@@ -239,14 +241,14 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
                     }
                 }
 
-                SectionCard(stringResource(R.string.rule_launch_limit), Icons.Rounded.TouchApp) {
+                FoldCard(stringResource(R.string.rule_launch_limit), Icons.Rounded.TouchApp, summary = launchSummary(r)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CountBox(stringResource(R.string.rule_daily_launches), r.dailyLaunches, 10, 999) { update(r.copy(dailyLaunches = it)) }
                         CountBox(stringResource(R.string.rule_weekly_launches), r.weeklyLaunches, 50, 9999) { update(r.copy(weeklyLaunches = it)) }
                     }
                 }
 
-                SectionCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension) {
+                FoldCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension, summary = challengeSummary(r.challenge)) {
                     Text(stringResource(R.string.rule_challenges_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ChallengeEditor(r.challenge, barcodes.size, { update(r.copy(challenge = it)) }) { nav.navigate(Routes.BARCODES) }
                 }
@@ -255,6 +257,26 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
             Spacer(Modifier.height(80.dp))
         }
     }
+}
+
+@Composable
+private fun timeSummary(r: AppRule): String {
+    val ctx = LocalContext.current
+    val parts = buildList {
+        r.dailyLimitMin?.let { add("${stringResource(R.string.rule_daily_limit)} ${TimeUtil.formatDuration(ctx, it * 60_000L)}") }
+        r.weeklyLimitMin?.let { add("${stringResource(R.string.rule_weekly_limit)} ${TimeUtil.formatDuration(ctx, it * 60_000L)}") }
+        if (r.scheduleActive) add(stringResource(R.string.rule_forbidden))
+    }
+    return if (parts.isEmpty()) stringResource(R.string.fold_not_set) else parts.joinToString(" · ")
+}
+
+@Composable
+private fun launchSummary(r: AppRule): String {
+    val parts = buildList {
+        r.dailyLaunches?.let { add("${stringResource(R.string.rule_daily_launches)} $it") }
+        r.weeklyLaunches?.let { add("${stringResource(R.string.rule_weekly_launches)} $it") }
+    }
+    return if (parts.isEmpty()) stringResource(R.string.fold_not_set) else parts.joinToString(" · ")
 }
 
 @Composable
@@ -302,9 +324,15 @@ private fun RowScope.CountBox(title: String, value: Int?, default: Int, max: Int
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RangeChips(ranges: List<MinuteRange>, onRemove: (MinuteRange) -> Unit) {
+fun RangeChips(
+    ranges: List<MinuteRange>,
+    emptyText: String = stringResource(R.string.rule_forbidden_empty),
+    container: Color = MaterialTheme.colorScheme.errorContainer,
+    content: Color = MaterialTheme.colorScheme.onErrorContainer,
+    onRemove: (MinuteRange) -> Unit,
+) {
     if (ranges.isEmpty()) {
-        Text(stringResource(R.string.rule_forbidden_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,8 +340,8 @@ private fun RangeChips(ranges: List<MinuteRange>, onRemove: (MinuteRange) -> Uni
             Surface(
                 onClick = { onRemove(rg) },
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                color = container,
+                contentColor = content,
             ) {
                 Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(

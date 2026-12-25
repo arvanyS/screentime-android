@@ -27,6 +27,7 @@ import com.mctech.screentime.domain.Evaluation
 import com.mctech.screentime.domain.LimitKind
 import com.mctech.screentime.domain.ProtectionPass
 import com.mctech.screentime.domain.RuleEngine
+import com.mctech.screentime.domain.SleepSchedule
 import com.mctech.screentime.domain.UsageInput
 import com.mctech.screentime.graph
 import com.mctech.screentime.ui.ChallengeActivity
@@ -50,11 +51,13 @@ class GuardService : AccessibilityService() {
     private lateinit var graph: AppGraph
     private lateinit var notifier: Notifier
     private lateinit var overlay: BlockOverlay
+    private lateinit var filters: DisplayFilters
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val workerExecutor = Executors.newSingleThreadExecutor()
     private val worker = workerExecutor.asCoroutineDispatcher()
     private val handler = Handler(Looper.getMainLooper())
     private val timerToken = Any()
+    private val sleepToken = Any()
 
     private var rules: Map<String, AppRule> = emptyMap()
     private var ignored: Set<String> = emptySet()
@@ -65,7 +68,7 @@ class GuardService : AccessibilityService() {
     private var generation = 0
     private var lastBlocked: String? = null
     private val lastExit = HashMap<String, Long>()
-    /** Mid-session blocks; reopening isn't a launch */
+    /** Mid-session blocks */
     private val resumePass = HashMap<String, Long>()
     private val warned = HashSet<String>()
     private var warnedDay = 0
@@ -77,6 +80,8 @@ class GuardService : AccessibilityService() {
     private var lastBlockPkg: String? = null
     private var lastBlockAt = 0L
     private var connected = false
+    /** Filters off during uninstall */
+    private var filtersHeld = false
 
     private val settings get() = graph.settings.current
     private val protectionCheck = Runnable { checkProtection() }
@@ -86,6 +91,7 @@ class GuardService : AccessibilityService() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> onScreenOff()
                 Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> onScreenOn()
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> syncSleep()
             }
         }
     }
@@ -96,6 +102,7 @@ class GuardService : AccessibilityService() {
         notifier = Notifier(this)
         notifier.clearProblem()
         overlay = BlockOverlay(this)
+        filters = DisplayFilters(this)
         refreshPackages()
         connected = true
         ContextCompat.registerReceiver(
@@ -104,6 +111,8 @@ class GuardService : AccessibilityService() {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -117,8 +126,10 @@ class GuardService : AccessibilityService() {
             graph.settings.settings.collect {
                 updateContentWatch(current)
                 if (current?.let { p -> rules[p] } == null) updateIdle()
+                syncSleep()
             }
         }
+        scope.launch { SleepPreview.until.collect { syncSleep() } }
         current = rootInActiveWindow?.packageName?.toString()
         updateIdle()
     }
@@ -143,7 +154,7 @@ class GuardService : AccessibilityService() {
                 val pkg = event.packageName?.toString() ?: return
                 if (pkg in ignored) return
                 if (overlay.isShowing && pkg == packageName) return
-                if (strictActive()) {
+                if (watchProtection()) {
                     if (pkg in ProtectionDetector.SETTINGS_PACKAGES || pkg in launchers) scheduleProtectionCheck(120)
                 }
                 if (pkg != current) onForegroundChanged(pkg)
@@ -164,6 +175,10 @@ class GuardService : AccessibilityService() {
         cancelTimers()
         if (prev != null && prev in rules) {
             if (prev == lastBlocked) lastBlocked = null else lastExit[prev] = now
+        }
+        if (filtersHeld && pkg !in ProtectionDetector.SETTINGS_PACKAGES) {
+            filtersHeld = false
+            syncSleep()
         }
         updateContentWatch(pkg)
         if (!screenOn) return
@@ -198,6 +213,8 @@ class GuardService : AccessibilityService() {
 
     private fun onScreenOn() {
         screenOn = true
+        // Timers sleep with the CPU
+        syncSleep()
         val pkg = rootInActiveWindow?.packageName?.toString() ?: return
         if (pkg in ignored) return
         // Enter only once per screen on
@@ -325,6 +342,7 @@ class GuardService : AccessibilityService() {
                 )
             }
         }
+        raiseFilters()
         Toast.makeText(ctx, ctx.getString(R.string.toast_blocked, label), Toast.LENGTH_LONG).show()
         updateIdle()
         handler.postDelayed({ detectResidualWindow(pkg) }, 700)
@@ -378,8 +396,11 @@ class GuardService : AccessibilityService() {
 
     private fun strictActive() = settings.strictMode && !ProtectionPass.isActive()
 
+    /** Strict mode or system filters */
+    private fun watchProtection() = strictActive() || (::filters.isInitialized && filters.systemApplied)
+
     private fun updateContentWatch(pkg: String?) {
-        contentWatch = strictActive() && pkg != null && pkg in ProtectionDetector.SETTINGS_PACKAGES
+        contentWatch = watchProtection() && pkg != null && pkg in ProtectionDetector.SETTINGS_PACKAGES
         if (!contentWatch) handler.removeCallbacks(protectionCheck)
         applyEventMask()
     }
@@ -402,12 +423,19 @@ class GuardService : AccessibilityService() {
     }
 
     private fun checkProtection() {
-        if (!strictActive() || overlay.isShowing) return
+        val strict = strictActive()
+        if (!watchProtection() || (strict && overlay.isShowing)) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         val launcherMode = pkg in launchers
         if (!launcherMode && pkg !in ProtectionDetector.SETTINGS_PACKAGES) return
         if (!ProtectionDetector.isProtectedScreen(root, launcherMode)) return
+        // Release filters before uninstall
+        if (filters.systemApplied) {
+            filtersHeld = true
+            syncSleep()
+        }
+        if (!strict || overlay.isShowing) return
         val now = SystemClock.uptimeMillis()
         if (now - lastProtectionAt < 1500) return
         lastProtectionAt = now
@@ -426,6 +454,27 @@ class GuardService : AccessibilityService() {
                 )
             }
         }
+        raiseFilters()
+    }
+
+    // Sleep mode
+
+    /** Keeps tint above overlays */
+    private fun raiseFilters() {
+        if (::filters.isInitialized) filters.raiseOverlay()
+    }
+
+    private fun syncSleep() {
+        if (!connected || !::filters.isInitialized) return
+        handler.removeCallbacksAndMessages(sleepToken)
+        val cfg = settings.sleep
+        val now = System.currentTimeMillis()
+        val preview = SleepPreview.isActive(now)
+        val on = preview || SleepSchedule.isOn(cfg, now)
+        filters.apply(if (on) cfg else null, allowSystem = !filtersHeld)
+        val next = listOfNotNull(SleepSchedule.nextChange(cfg, now), SleepPreview.until.value.takeIf { preview }).minOrNull()
+        if (next != null) handler.postAtTime({ syncSleep() }, sleepToken, SystemClock.uptimeMillis() + (next - now) + 500)
+        updateContentWatch(current)
     }
 
     // Helpers
@@ -471,6 +520,8 @@ class GuardService : AccessibilityService() {
 
     private fun shutdown() {
         if (!connected) return
+        // No service, no sleep mode
+        if (::filters.isInitialized) runCatching { filters.apply(null) }
         connected = false
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)

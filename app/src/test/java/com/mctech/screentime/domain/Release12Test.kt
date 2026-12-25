@@ -25,10 +25,10 @@ class Release12Test {
         val before = AppRule("p", blockEnabled = true, blockRanges = listOf(MinuteRange(0, 420)), blockDays = monday)
         val merged = Ranges.add(before.blockRanges, MinuteRange(1320, 0), before.blockDays)
         val after = before.copy(blockRanges = merged)
-        assertTrue(after.isBlockedAt(0, 3 * 60)) // Monday 03:00 still forbidden
+        assertTrue(after.isBlockedAt(0, 3 * 60)) // Monday 03:00 kept
         assertTrue(after.isBlockedAt(0, 23 * 60)) // Monday 23:00 added
-        assertFalse(after.isBlockedAt(1, 3 * 60)) // nothing moved to Tuesday
-        assertFalse(RuleEngine.isLooser(before, after)) // adding is never loosening
+        assertFalse(after.isBlockedAt(1, 3 * 60)) // Tuesday untouched
+        assertFalse(RuleEngine.isLooser(before, after)) // adding never loosens
     }
 
     @Test

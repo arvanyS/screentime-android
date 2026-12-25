@@ -23,7 +23,7 @@ enum class TextLength { SHORT, MEDIUM, LONG }
 
 enum class BlockReason { SCHEDULE, DAILY_TIME, WEEKLY_TIME, DAILY_LAUNCHES, WEEKLY_LAUNCHES }
 
-/** Forbidden minutes, may wrap past midnight */
+/** Minute range, may wrap */
 @Serializable
 data class MinuteRange(val start: Int, val end: Int) {
     fun contains(minute: Int) = if (start < end) minute in start until end else minute >= start || minute < end
@@ -39,7 +39,7 @@ object Ranges {
         return m
     }
 
-    /** Merges ranges; midnight runs wrap */
+    /** Mask to ranges */
     fun fromMask(m: BooleanArray): List<MinuteRange> {
         val free = (0 until DAY).firstOrNull { !m[it] } ?: return listOf(MinuteRange(0, DAY))
         val out = ArrayList<MinuteRange>()
@@ -56,7 +56,7 @@ object Ranges {
         return out.sortedBy { it.start }
     }
 
-    /** Moves one end; null if nothing is left */
+    /** Moves one end */
     fun resize(r: MinuteRange, moveEnd: Boolean, delta: Int): MinuteRange? {
         val len = (if (moveEnd) r.length + delta else r.length - delta).coerceAtMost(DAY)
         if (len <= 0) return null
@@ -64,7 +64,17 @@ object Ranges {
         return if (start == 0 && len == DAY) MinuteRange(0, DAY) else MinuteRange(start, (start + len) % DAY)
     }
 
-    /** Merges without moving ranges between days */
+    /** Ranges belong to their start day */
+    fun covers(ranges: List<MinuteRange>, days: Int, weekday: Int, minute: Int): Boolean {
+        val today = Days.has(days, weekday)
+        val yesterday = Days.has(days, (weekday + 6) % 7)
+        return ranges.any { r ->
+            if (r.start < r.end) today && minute >= r.start && minute < r.end
+            else (today && minute >= r.start) || (yesterday && minute < r.end)
+        }
+    }
+
+    /** Merges, keeps start days */
     fun add(ranges: List<MinuteRange>, r: MinuteRange, days: Int = Days.ALL): List<MinuteRange> {
         if (days and Days.ALL == Days.ALL) {
             val m = toMask(ranges)
@@ -148,14 +158,57 @@ data class AppRule(
         get() = blockEnabled && blockRanges.isNotEmpty() && (blockDays and Days.ALL) != 0
 
     /** Ranges belong to their start day */
-    fun isBlockedAt(weekday: Int, minute: Int): Boolean {
-        if (!scheduleActive) return false
-        val today = Days.has(blockDays, weekday)
-        val yesterday = Days.has(blockDays, (weekday + 6) % 7)
-        return blockRanges.any { r ->
-            if (r.start < r.end) today && minute >= r.start && minute < r.end
-            else (today && minute >= r.start) || (yesterday && minute < r.end)
+    fun isBlockedAt(weekday: Int, minute: Int): Boolean =
+        scheduleActive && Ranges.covers(blockRanges, blockDays, weekday, minute)
+}
+
+/** Sleep mode settings */
+@Serializable
+data class SleepConfig(
+    val enabled: Boolean = false,
+    val ranges: List<MinuteRange> = listOf(MinuteRange(23 * 60, 7 * 60)),
+    val days: Int = Days.ALL,
+    val grayscale: Boolean = true,
+    val dimEnabled: Boolean = false,
+    /** Percent, higher is darker */
+    val dimLevel: Int = 40,
+    val warmEnabled: Boolean = false,
+    /** 0–100, system filter then overlay */
+    val warmLevel: Int = 50,
+    /** Challenge to loosen */
+    val challenge: ChallengeConfig = ChallengeConfig.NONE,
+) {
+    val hasEffect get() = grayscale || dimEnabled || warmEnabled
+
+    val active get() = enabled && hasEffect && ranges.isNotEmpty() && (days and Days.ALL) != 0
+
+    fun isOnAt(weekday: Int, minute: Int) = active && Ranges.covers(ranges, days, weekday, minute)
+
+    /** Easier than [old]? */
+    fun isLooserThan(old: SleepConfig): Boolean {
+        if (!old.active) return false
+        if (!active) return true
+        for (wd in 0 until 7) for (m in 0 until Ranges.DAY) {
+            if (old.isOnAt(wd, m) && !isOnAt(wd, m)) return true
         }
+        if (old.grayscale && !grayscale) return true
+        if (old.dimEnabled && (!dimEnabled || dimLevel < old.dimLevel)) return true
+        if (old.warmEnabled && (!warmEnabled || warmLevel < old.warmLevel)) return true
+        return challenge.isWeakerThan(old.challenge)
+    }
+
+    companion object {
+        const val MIN_DIM = 10
+        const val MAX_DIM = 90
+        const val MAX_WARM = 100
+        const val WARM_SYSTEM_SPLIT = 25
+
+        /** System filter strength, 0–1 */
+        fun warmSystemShare(level: Int) = (level / WARM_SYSTEM_SPLIT.toFloat()).coerceIn(0f, 1f)
+
+        /** Overlay strength, 0–1 */
+        fun warmOverlayShare(level: Int) =
+            ((level - WARM_SYSTEM_SPLIT) / (MAX_WARM - WARM_SYSTEM_SPLIT).toFloat()).coerceIn(0f, 1f)
     }
 }
 
@@ -178,4 +231,5 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     /** Not counted in screen time */
     val statsExcluded: Set<String> = emptySet(),
+    val sleep: SleepConfig = SleepConfig(),
 )

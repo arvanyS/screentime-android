@@ -235,7 +235,7 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
                         }
                         if (!v || tileAdded) applyHide()
                         else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            // Tile first: the way back in
+                            // Tile keeps a way back
                             requestTile(ctx) { added ->
                                 if (added) {
                                     g.state.tileAdded = true
