@@ -50,7 +50,7 @@ object RuleEngine {
     }
 
     fun evaluate(rule: AppRule, now: Long, u: UsageInput, ov: OverrideState): Evaluation {
-        if (!rule.enabled || ov.unlockedToday || !rule.hasAnyLimit) return Evaluation.Allowed(null, null, null, null)
+        if (!rule.active) return Evaluation.Allowed(null, null, null, null)
         val day = TimeUtil.dayOf(now)
         val weekday = TimeUtil.weekdayIndex(day)
         var remaining: Long? = null
@@ -109,6 +109,9 @@ object RuleEngine {
 
     private fun looserLimit(old: Int?, new: Int?) = old != null && (new == null || new > old)
 
+    /** Limit is gone completely? */
+    fun removes(old: AppRule?, new: AppRule?) = old != null && old.active && new?.active != true
+
     fun isLooser(old: AppRule?, new: AppRule?): Boolean {
         if (old == null || !old.enabled) return false
         if (new == null || !new.enabled) return true
@@ -126,13 +129,6 @@ object RuleEngine {
 
     fun isLooser(old: AppSettings, new: AppSettings): Boolean {
         if (old.strictMode && !new.strictMode) return true
-        // No extra time = whole-day unlock
-        if (old.extraTimeEnabled && !new.extraTimeEnabled) return true
-        if (old.extraTimeEnabled && new.extraTimeEnabled && (
-                new.extraTimeMinutes > old.extraTimeMinutes || new.extraTimeDailyMax > old.extraTimeDailyMax ||
-                    (old.extraTimeEscalate && !new.extraTimeEscalate))
-        ) return true
-        if (new.launchGraceSec > old.launchGraceSec) return true
         if (new.protectionChallenge.isWeakerThan(old.protectionChallenge)) return true
         // Sleep guarded only with challenges
         if (!old.sleep.challenge.isEmpty && new.sleep.isLooserThan(old.sleep)) return true

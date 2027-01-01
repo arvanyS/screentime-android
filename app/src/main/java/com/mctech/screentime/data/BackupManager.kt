@@ -69,7 +69,7 @@ class BackupManager(
     /** Imported settings, device flags kept */
     fun importedSettings(backup: Backup): AppSettings {
         val cur = settings.current
-        return backup.settings.copy(onboardingDone = cur.onboardingDone, hideIcon = cur.hideIcon)
+        return backup.settings.migrated().copy(onboardingDone = cur.onboardingDone, hideIcon = cur.hideIcon)
     }
 
     /** Would importing loosen anything? */
@@ -77,15 +77,26 @@ class BackupManager(
         if (RuleEngine.isLooser(settings.current, importedSettings(backup))) return@withContext true
         val incoming = backup.rules.associateBy { it.packageName }
         if (rules.all().any { RuleEngine.isLooser(it, incoming[it.packageName]) }) return@withContext true
+        if (backup.barcodes.isEmpty()) return@withContext false
         val hashes = backup.barcodes.map { it.hash }.toSet()
         db.barcodes().all().any { it.hash !in hashes }
+    }
+
+    /** Would importing remove a limit or sleep mode? */
+    suspend fun removes(backup: Backup): Boolean = withContext(Dispatchers.IO) {
+        val incoming = backup.rules.associateBy { it.packageName }
+        importedSettings(backup).sleep.turnsOff(settings.current.sleep) ||
+            rules.all().any { RuleEngine.removes(it, incoming[it.packageName]) }
     }
 
     /** Replaces rules, barcodes, settings */
     suspend fun apply(backup: Backup): Int = withContext(Dispatchers.IO) {
         rules.replaceAll(backup.rules)
-        db.barcodes().clear()
-        backup.barcodes.forEach { db.barcodes().insert(BarcodeEntity(label = it.label, hash = it.hash, createdAt = it.createdAt)) }
+        // Never leave the list empty
+        if (backup.barcodes.isNotEmpty()) {
+            db.barcodes().clear()
+            backup.barcodes.forEach { db.barcodes().insert(BarcodeEntity(label = it.label, hash = it.hash, createdAt = it.createdAt)) }
+        }
         settings.replace(importedSettings(backup))
         backup.stats?.let { s ->
             db.usage().upsertDaily(s.daily)

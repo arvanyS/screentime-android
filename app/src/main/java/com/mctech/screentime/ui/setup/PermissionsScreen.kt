@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Accessibility
+import androidx.compose.material.icons.rounded.Adb
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DataUsage
@@ -57,9 +58,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mctech.screentime.R
 import com.mctech.screentime.core.Permissions
 import com.mctech.screentime.graph
+import com.mctech.screentime.service.DisplayCaps
 
 @Composable
-fun PermissionsScreen(onboarding: Boolean, onBack: () -> Unit) {
+fun PermissionsScreen(onboarding: Boolean, onBack: () -> Unit, onAdbGuide: () -> Unit = {}) {
     val ctx = LocalContext.current
     val g = ctx.graph
     var refresh by remember { mutableIntStateOf(0) }
@@ -71,6 +73,7 @@ fun PermissionsScreen(onboarding: Boolean, onBack: () -> Unit) {
     val access = remember(refresh) { Permissions.hasAccessibility(ctx) }
     val notif = remember(refresh) { Permissions.hasNotifications(ctx) }
     val battery = remember(refresh) { Permissions.ignoresBatteryOptimizations(ctx) }
+    val secure = remember(refresh) { DisplayCaps.hasSecureSettings(ctx) }
     val autostart = remember(refresh) { g.state.xiaomiAutostartDone }
     val popup = remember(refresh) { g.state.xiaomiPopupDone }
 
@@ -125,6 +128,13 @@ fun PermissionsScreen(onboarding: Boolean, onBack: () -> Unit) {
                 Icons.Rounded.BatteryChargingFull, stringResource(R.string.perm_battery), stringResource(R.string.perm_battery_desc),
                 done = battery, required = false,
             ) { Permissions.open(ctx, Permissions.batteryIntent(ctx)) }
+        }
+        if (!onboarding) item {
+            PermissionCard(
+                Icons.Rounded.Adb, stringResource(R.string.sleep_adb_title),
+                stringResource(if (secure) R.string.sleep_adb_granted else R.string.sleep_adb_missing),
+                done = secure, required = false, action = stringResource(R.string.sleep_adb_open_guide), onOpen = onAdbGuide,
+            )
         }
         if (Permissions.isXiaomi) {
             item {
@@ -181,6 +191,7 @@ private fun PermissionCard(
     done: Boolean,
     required: Boolean,
     manual: Boolean = false,
+    action: String = stringResource(R.string.open_settings),
     onMarkDone: (() -> Unit)? = null,
     extra: (@Composable () -> Unit)? = null,
     onOpen: () -> Unit,
@@ -210,7 +221,7 @@ private fun PermissionCard(
                 if (!done || manual) FilledTonalButton(onClick = onOpen) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.open_settings))
+                    Text(action)
                 }
                 if (manual && onMarkDone != null) OutlinedButton(onClick = onMarkDone) {
                     Text(stringResource(if (done) R.string.mark_undone else R.string.mark_done))

@@ -57,7 +57,6 @@
     <string name="status_ok">Active</string>
     <string name="status_left">%s left</string>
     <string name="status_paused">Paused</string>
-    <string name="status_unlocked">Unlocked today</string>
     <string name="short_schedule">Forbidden now</string>
     <string name="short_time">Time is up</string>
     <string name="short_launches">No opens left</string>
@@ -94,7 +93,6 @@
     <!-- Block screen -->
     <string name="block_title">%s is locked</string>
     <string name="block_home">Back to home screen</string>
-    <string name="block_unlock_today">Unlock for today (challenge)</string>
     <string name="block_extra_time">Get +%1$d min (challenge) · %2$d left</string>
     <string name="block_extra_launch">Get +1 open (challenge) · %d left</string>
     <string name="block_extra_none">You have used all extra time for today.</string>
@@ -105,7 +103,7 @@
     <string name="reason_weekly_launches">You have opened this app as often as allowed this week.</string>
     <string name="toast_blocked">%s is locked by Screen Time</string>
     <string name="protect_title">Protected setting</string>
-    <string name="protect_message">Strict mode protects Screen Time\'s app info page and uninstall dialog. Solve the protection challenge to get 3 minutes of access.</string>
+    <string name="protect_message">Strict mode protects Screen Time\'s app info page, uninstall dialog and the Active apps panel. Solve the protection challenge to get 3 minutes of access.</string>
     <string name="protect_back">Go back</string>
     <string name="protect_solve">Solve the challenge</string>
     <string name="protection_pass_granted">Protected settings are unlocked for 3 minutes.</string>
@@ -138,6 +136,7 @@
     <string name="barcode_default_name">Product %d</string>
     <string name="barcode_saved">Barcode saved</string>
     <string name="barcode_exists">This barcode is already registered</string>
+    <string name="barcode_last_hint">The last barcode can\'t be deleted. Add another one first.</string>
 
     <!-- Stats -->
     <string name="period_day">Day</string>
@@ -157,7 +156,6 @@
     <string name="stats_streak">%d day streak without extra time</string>
     <string name="stats_blocked">Blocked</string>
     <string name="stats_extra">Extra time</string>
-    <string name="stats_unlocked">Unlocked</string>
     <string name="stats_solved">Solved</string>
     <string name="stats_gave_up">Gave up</string>
     <string name="stats_steps_total">Steps walked</string>
@@ -176,30 +174,18 @@
 
     <!-- Settings -->
     <string name="set_appearance">Appearance</string>
-    <string name="set_theme">Theme</string>
-    <string name="set_language">Language</string>
     <string name="set_notifications">Notifications</string>
     <string name="set_warn_before">Warn me before time runs out</string>
     <string name="set_live_countdown">Live countdown</string>
     <string name="set_live_countdown_hint">Shows the remaining time in the notification while a limited app is open</string>
     <string name="set_launch_warning">Warn about the last opens</string>
-    <string name="set_extra_time">Extra time</string>
-    <string name="set_extra_enabled">Give extra time instead of unlocking</string>
-    <string name="set_extra_on_hint">Solving the challenge adds a little time (or one more open).</string>
-    <string name="set_extra_off_hint">Solving the challenge unlocks the app for the rest of the day.</string>
-    <string name="set_extra_amount">Extra time per challenge</string>
-    <string name="set_extra_max">Per app per day</string>
-    <string name="set_extra_escalate">Harder every time</string>
-    <string name="set_extra_escalate_hint">Each extra request multiplies the challenge</string>
-    <string name="set_launch_grace">Open tolerance</string>
-    <string name="set_launch_grace_hint">Coming back to an app within this time is not counted as a new open.</string>
     <string name="set_protection">Protection</string>
     <string name="set_strict">Hard to remove (strict mode)</string>
-    <string name="set_strict_hint">Blocks only Screen Time\'s own app info page and uninstall dialog.</string>
+    <string name="set_strict_hint">Blocks only Screen Time\'s own app info page, uninstall dialog and the Active apps panel.</string>
     <string name="set_protection_challenge">Protection challenge</string>
-    <string name="protection_challenge_hint">This challenge is asked when you loosen a limit, change protected settings or open a protected system screen in strict mode.</string>
+    <string name="protection_challenge_hint">This challenge is asked when you delete a barcode, loosen protected settings, import a looser backup or open a protected system screen in strict mode.</string>
     <string name="strict_dialog_title">Enable strict mode?</string>
-    <string name="strict_dialog_text">Screen Time will block its own app info page (force stop, uninstall) and its uninstall dialogs. Other settings stay open. Turning strict mode off requires the protection challenge.</string>
+    <string name="strict_dialog_text">Screen Time will block its own app info page (force stop, uninstall), its uninstall dialogs and the Active apps panel. Other settings stay open. Turning strict mode off requires the protection challenge.</string>
     <string name="set_privacy">Privacy</string>
     <string name="set_hide_icon">Hide from home screen</string>
     <string name="set_hide_icon_hint">Open Screen Time from the Quick Settings tile or its notification.</string>
@@ -270,11 +256,9 @@
     <string name="rule_forbidden_total">forbidden</string>
     <string name="rule_forbidden_empty">No forbidden time yet</string>
     <string name="challenge_title_loosen">Loosen %s limits</string>
-    <string name="unit_min">min</string>
-    <string name="unit_sec">s</string>
+    <string name="challenge_title_remove">Remove %s limits</string>
     <string name="set_warn_hint">Minutes before the limit, comma separated (e.g. 5, 1)</string>
-    <string name="theme_system">Follow system</string>
-    <string name="lang_system">System language</string>
+    <string name="theme_system">System</string>
     <string name="walk_permission_needed">Allow physical activity access so the phone\'s step sensor can count your steps.</string>
     <string name="walk_no_sensor">This phone has no sensor that can count steps.</string>
     <string name="ch_wait">Wait</string>
@@ -307,7 +291,8 @@
     <string name="sleep_ends">Ends at %s</string>
     <string name="sleep_starts">Starts at %s</string>
     <string name="sleep_disabled_hint">Turn it on to change how the screen looks during your sleep hours.</string>
-    <string name="sleep_no_effect">None of the selected effects can be applied. Turn on dimming or warm colors, or grant the ADB permission.</string>
+    <string name="sleep_no_effect">None of the selected effects can be applied. Turn on dimming or the blue light filter, or grant the ADB permission.</string>
+    <string name="sleep_unsaved">Not saved yet. Tap the check button to save.</string>
     <string name="sleep_service_off_title">Service is off</string>
     <string name="sleep_service_off_text">Sleep mode needs the accessibility service.</string>
     <string name="sleep_hours">Sleep hours</string>
@@ -321,22 +306,21 @@
     <string name="fold_not_set">Not set</string>
     <string name="ch_none_short">No challenge</string>
     <string name="sleep_effects_none">No effect chosen</string>
-    <string name="sleep_adb_short_ok">Granted</string>
-    <string name="sleep_adb_short_missing">Not granted</string>
     <string name="sleep_challenges_hint">Needed to loosen sleep mode: turning it off, shortening the hours, turning effects off or lowering them, or easing these challenges.</string>
-    <string name="sleep_challenges_none">No challenge chosen: sleep mode can be changed freely.</string>
+    <string name="sleep_challenges_none">No challenge chosen: only turning sleep mode off needs a 5 minute wait.</string>
     <string name="sleep_challenge_title">Loosen sleep mode</string>
+    <string name="sleep_challenge_off_title">Turn off sleep mode</string>
     <string name="sleep_effects">Screen effects</string>
     <string name="sleep_grayscale">Black and white</string>
     <string name="sleep_grayscale_hint">Turns every color to gray</string>
-    <string name="sleep_needs_adb">Needs the ADB permission</string>
+    <string name="sleep_needs_adb">Needs the ADB permission: Settings › Check permissions</string>
     <string name="sleep_dim">Dim the screen</string>
-    <string name="sleep_warm">Warm colors (blue light filter)</string>
+    <string name="sleep_warm">Blue Light Filter</string>
     <string name="sleep_preview">Preview (%d s)</string>
     <string name="sleep_previewing">Previewing… %d</string>
     <string name="sleep_adb_title">System permission (ADB)</string>
     <string name="sleep_adb_granted">Granted. Black and white, Extra dim and Night Light are applied by the system.</string>
-    <string name="sleep_adb_missing">Not granted. Dimming and warm colors use a tint layer; black and white is not available.</string>
+    <string name="sleep_adb_missing">Not granted. Dimming and the blue light filter use a tint layer; black and white is not available.</string>
     <string name="sleep_adb_open_guide">How to grant it</string>
 
     <!-- ADB guide -->

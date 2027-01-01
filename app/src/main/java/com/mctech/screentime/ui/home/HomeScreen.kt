@@ -79,6 +79,7 @@ fun HomeScreen(nav: NavController, modifier: Modifier = Modifier) {
     val rules by g.rules.rules.collectAsStateWithLifecycle(null)
     val settings by g.settings.settings.collectAsStateWithLifecycle()
     var ready by remember { mutableStateOf(Permissions.coreReady(ctx)) }
+    var installed by remember { mutableStateOf<List<AppRule>?>(null) }
     var statuses by remember { mutableStateOf<List<RuleStatus>>(emptyList()) }
     var totalToday by remember { mutableStateOf(0L) }
     var tick by remember { mutableIntStateOf(0) }
@@ -97,15 +98,17 @@ fun HomeScreen(nav: NavController, modifier: Modifier = Modifier) {
 
     LaunchedEffect(rules, tick) {
         val r = rules ?: return@LaunchedEffect
+        val shown = withContext(Dispatchers.Default) { g.rules.installed(r.values) }
+        installed = shown
         if (!Permissions.hasUsageAccess(ctx)) return@LaunchedEffect
         withContext(Dispatchers.Default) {
             val today = g.usage.today()
             val excluded = g.usage.excluded() + g.settings.current.statsExcluded
             totalToday = today.apps.filterKeys { it !in excluded }.values.sumOf { it.ms }
             val now = System.currentTimeMillis()
-            statuses = r.values.map { rule ->
+            statuses = shown.map { rule ->
                 val pkg = rule.packageName
-                val todayMs = today.ms(pkg)
+                val todayMs = g.usage.limitedMs(pkg, today.ms(pkg))
                 val weekMs = if (rule.weeklyLimitMin != null) g.usage.weekMs(pkg, todayMs) else 0
                 val lt = g.guard.launchesToday(pkg)
                 val lw = if (rule.weeklyLaunches != null) g.guard.launchesWeek(pkg) else 0
@@ -129,10 +132,10 @@ fun HomeScreen(nav: NavController, modifier: Modifier = Modifier) {
             }
             item {
                 if (!ready) WarningCard { nav.navigate(Routes.PERMISSIONS) }
-                else SummaryCard(totalToday, rules?.values?.count { it.enabled && it.hasAnyLimit } ?: 0, settings.strictMode)
+                else SummaryCard(totalToday, installed?.count { it.active } ?: 0, settings.strictMode)
             }
             val list = statuses
-            if (rules != null && rules!!.isEmpty()) {
+            if (installed?.isEmpty() == true) {
                 item { EmptyState { nav.navigate(Routes.PICKER) } }
             } else {
                 items(list, key = { it.rule.packageName }) { s ->
@@ -244,7 +247,6 @@ private fun StatusPill(s: RuleStatus) {
     val cs = MaterialTheme.colorScheme
     when {
         !s.rule.enabled -> Pill(stringResource(R.string.status_paused), cs.surfaceContainerHighest, cs.onSurfaceVariant)
-        s.override.unlockedToday -> Pill(stringResource(R.string.status_unlocked), cs.tertiaryContainer, cs.onTertiaryContainer)
         s.evaluation is Evaluation.Blocked -> Pill(reasonShort((s.evaluation as Evaluation.Blocked).reason), cs.errorContainer, cs.onErrorContainer)
         else -> {
             val rem = (s.evaluation as Evaluation.Allowed).remainingMs

@@ -6,13 +6,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 
-class RuleRepository(private val db: AppDatabase, private val state: StateStore) {
+class RuleRepository(
+    private val db: AppDatabase,
+    private val state: StateStore,
+    private val isInstalled: (String) -> Boolean,
+) {
 
     val rules: Flow<Map<String, AppRule>> = db.rules().observeAll().map { list ->
-        val map = list.mapNotNull { decode(it) }.associateBy { it.packageName }
-        state.activeRuleCount = map.values.count { it.enabled && it.hasAnyLimit }
-        map
+        list.mapNotNull { decode(it) }.associateBy { it.packageName }.also { countActive(it.values) }
     }
+
+    /** Rules of removed apps are kept but hidden */
+    fun installed(rules: Collection<AppRule>): List<AppRule> = rules.filter { isInstalled(it.packageName) }
+
+    fun countActive(rules: Collection<AppRule>): Int =
+        installed(rules).count { it.active }.also { state.activeRuleCount = it }
 
     suspend fun get(pkg: String): AppRule? = db.rules().get(pkg)?.let { decode(it) }
     suspend fun all(): List<AppRule> = db.rules().all().mapNotNull { decode(it) }

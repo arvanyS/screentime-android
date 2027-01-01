@@ -16,7 +16,6 @@ data class OverrideState(
     val extraLaunchesWeek: Int = 0,
     val scheduleExtraUntil: Long = 0,
     val grantsToday: Int = 0,
-    val unlockedToday: Boolean = false,
 )
 
 class GuardRepository(private val db: AppDatabase) {
@@ -41,7 +40,6 @@ class GuardRepository(private val db: AppDatabase) {
             extraLaunchesWeek = week.sumOf { it.extraLaunches },
             scheduleExtraUntil = scheduleExtraUntil(pkg, day, today),
             grantsToday = today?.grants ?: 0,
-            unlockedToday = today?.unlocked ?: false,
         )
     }
 
@@ -50,7 +48,8 @@ class GuardRepository(private val db: AppDatabase) {
         maxOf(today?.scheduleExtraUntil ?: 0L, db.overrides().get(pkg, day - 1)?.scheduleExtraUntil ?: 0L)
 
     /** Grants extra time, launch or schedule */
-    suspend fun grantExtra(pkg: String, reason: BlockReason, minutes: Int) {
+    suspend fun grantExtra(pkg: String, reason: BlockReason) {
+        val minutes = ExtraTime.MINUTES
         val day = TimeUtil.today()
         val cur = db.overrides().get(pkg, day) ?: OverrideEntity(day = day, pkg = pkg)
         val now = System.currentTimeMillis()
@@ -63,13 +62,6 @@ class GuardRepository(private val db: AppDatabase) {
         }
         db.overrides().upsert(next)
         log(EventType.EXTRA_GRANTED, pkg, if (reason == BlockReason.DAILY_LAUNCHES || reason == BlockReason.WEEKLY_LAUNCHES) 0 else minutes.toLong())
-    }
-
-    suspend fun unlockToday(pkg: String) {
-        val day = TimeUtil.today()
-        val cur = db.overrides().get(pkg, day) ?: OverrideEntity(day = day, pkg = pkg)
-        db.overrides().upsert(cur.copy(unlocked = true, grants = cur.grants + 1))
-        log(EventType.UNLOCKED_DAY, pkg)
     }
 
     // Barcodes
@@ -88,11 +80,14 @@ class GuardRepository(private val db: AppDatabase) {
 
     suspend fun matchesBarcode(raw: String): Boolean = db.barcodes().countHash(Hashing.barcode(raw)) > 0
     suspend fun renameBarcode(id: Long, label: String) = db.barcodes().rename(id, label)
-    suspend fun deleteBarcode(id: Long) = db.barcodes().delete(id)
+
+    /** Never deletes the last one */
+    suspend fun deleteBarcode(id: Long) = db.barcodes().deleteUnlessLast(id)
 
     suspend fun prune() {
         val today = TimeUtil.today()
         db.events().prune(today - 400)
         db.overrides().prune(today - 14)
+        db.limitedUsage().prune(today - 14)
     }
 }

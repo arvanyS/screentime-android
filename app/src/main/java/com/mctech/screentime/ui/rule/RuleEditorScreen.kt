@@ -4,9 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalFocusManager
 import com.mctech.screentime.data.ChallengeConfig
 import androidx.compose.foundation.layout.Arrangement
@@ -73,8 +71,10 @@ import com.mctech.screentime.ui.components.AppIcon
 import com.mctech.screentime.ui.components.ChallengeEditor
 import com.mctech.screentime.ui.components.CheckRow
 import com.mctech.screentime.ui.components.DayChips
+import com.mctech.screentime.ui.components.DiscardDialog
 import com.mctech.screentime.ui.components.NumberBox
 import com.mctech.screentime.ui.components.FoldCard
+import com.mctech.screentime.ui.components.NoChallengeDialog
 import com.mctech.screentime.ui.components.challengeSummary
 import kotlinx.coroutines.launch
 
@@ -120,13 +120,18 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
         nav.popBackStack()
     }
 
-    /** Challenge only when loosening */
+    /** Challenge when loosening, plus a wait when removing */
+    fun guarded(base: AppRule?, new: AppRule?, action: () -> Unit) {
+        val removal = RuleEngine.removes(base, new)
+        if (base != null && (removal || (RuleEngine.isLooser(base, new) && !base.challenge.isEmpty))) {
+            val title = if (removal) R.string.challenge_title_remove else R.string.challenge_title_loosen
+            guard.challenge(ctx.getString(title, label), base.challenge, removal, action)
+        } else action()
+    }
+
     fun saveChecked() {
         val draft = rule ?: return
-        val base = baseline
-        if (base != null && RuleEngine.isLooser(base, draft) && !base.challenge.isEmpty) {
-            guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { store(draft) }, {})
-        } else store(draft)
+        guarded(baseline, draft) { store(draft) }
     }
 
     fun save() {
@@ -137,43 +142,16 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
     }
 
     fun delete() {
-        val base = baseline
-        val go = {
+        guarded(baseline, null) {
             g.ioScope.launch { g.rules.delete(pkg) }
             nav.popBackStack()
-        }
-        when {
-            base == null -> nav.popBackStack()
-            RuleEngine.isLooser(base, null) && !base.challenge.isEmpty ->
-                guard.challenge(ctx.getString(R.string.challenge_title_loosen, label), base.challenge, { go() }, {})
-            else -> go()
         }
     }
 
     BackHandler(enabled = loaded) { leave() }
 
-    if (confirmNoChallenge) {
-        AlertDialog(
-            onDismissRequest = { confirmNoChallenge = false },
-            title = { Text(stringResource(R.string.rule_no_challenge_title)) },
-            text = { Text(stringResource(R.string.rule_no_challenge_text)) },
-            confirmButton = {
-                TextButton(onClick = { confirmNoChallenge = false; saveChecked() }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmNoChallenge = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-    if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text(stringResource(R.string.rule_discard_title)) },
-            text = { Text(stringResource(R.string.rule_discard_text)) },
-            confirmButton = {
-                TextButton(onClick = { confirmDiscard = false; nav.popBackStack() }) { Text(stringResource(R.string.rule_discard)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
+    if (confirmNoChallenge) NoChallengeDialog(onDismiss = { confirmNoChallenge = false }) { confirmNoChallenge = false; saveChecked() }
+    if (confirmDiscard) DiscardDialog(onDismiss = { confirmDiscard = false }) { confirmDiscard = false; nav.popBackStack() }
 
     Scaffold(
         topBar = {
@@ -248,7 +226,7 @@ fun RuleEditorScreen(pkg: String, nav: NavController) {
                     }
                 }
 
-                FoldCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension, summary = challengeSummary(r.challenge)) {
+                FoldCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension, summary = challengeSummary(r.challenge, barcodes.isNotEmpty())) {
                     Text(stringResource(R.string.rule_challenges_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ChallengeEditor(r.challenge, barcodes.size, { update(r.copy(challenge = it)) }) { nav.navigate(Routes.BARCODES) }
                 }

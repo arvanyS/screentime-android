@@ -136,7 +136,6 @@ fun AppStatsScreen(pkg: String, nav: NavController) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Tile(stringResource(R.string.stats_blocked), (d.events[EventType.BLOCKED] ?: 0).toString(), Modifier.weight(1f))
                     Tile(stringResource(R.string.stats_extra), (d.events[EventType.EXTRA_GRANTED] ?: 0).toString(), Modifier.weight(1f))
-                    Tile(stringResource(R.string.stats_unlocked), (d.events[EventType.UNLOCKED_DAY] ?: 0).toString(), Modifier.weight(1f))
                 }
                 Text(stringResource(R.string.app_stats_30d_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

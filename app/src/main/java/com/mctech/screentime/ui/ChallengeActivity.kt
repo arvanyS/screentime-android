@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.mctech.screentime.R
 import com.mctech.screentime.data.BlockReason
+import com.mctech.screentime.data.ExtraTime
 import com.mctech.screentime.data.db.EventType
 import com.mctech.screentime.domain.ProtectionPass
 import com.mctech.screentime.graph
@@ -43,13 +44,12 @@ class ChallengeActivity : AppCompatActivity() {
                     value = if (purpose == PURPOSE_UNLOCK && pkg != null) {
                         val rule = g.rules.get(pkg)
                         val grants = g.guard.overrideState(pkg).grantsToday
-                        if (extraUsedUp(grants)) {
+                        if (grants >= ExtraTime.DAILY_MAX) {
                             noExtraLeft()
                             return@produceState
                         }
-                        val mult = if (settings.extraTimeEnabled && settings.extraTimeEscalate) 1 + grants else 1
-                        buildSteps(rule?.challenge ?: settings.protectionChallenge, mult, hasBarcodes)
-                    } else buildSteps(settings.protectionChallenge, 1, hasBarcodes)
+                        buildSteps(rule?.challenge ?: settings.protectionChallenge, hasBarcodes)
+                    } else buildSteps(settings.protectionChallenge, hasBarcodes)
                 }
                 val title = if (purpose == PURPOSE_UNLOCK) {
                     stringResource(R.string.challenge_title_unlock, pkg?.let { g.appInfo.label(it) } ?: "")
@@ -77,13 +77,12 @@ class ChallengeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             g.guard.log(EventType.CHALLENGE_SOLVED, pkg)
             if (purpose == PURPOSE_UNLOCK && pkg != null) {
-                val s = g.settings.current
                 // Enforce daily extra-time max
-                if (s.extraTimeEnabled && extraUsedUp(g.guard.overrideState(pkg).grantsToday)) {
+                if (g.guard.overrideState(pkg).grantsToday >= ExtraTime.DAILY_MAX) {
                     noExtraLeft()
                     return@launch
                 }
-                if (s.extraTimeEnabled) g.guard.grantExtra(pkg, reason, s.extraTimeMinutes) else g.guard.unlockToday(pkg)
+                g.guard.grantExtra(pkg, reason)
                 packageManager.getLaunchIntentForPackage(pkg)?.let {
                     runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
@@ -93,11 +92,6 @@ class ChallengeActivity : AppCompatActivity() {
             }
             finish()
         }
-    }
-
-    private fun extraUsedUp(grantsToday: Int): Boolean {
-        val s = graph.settings.current
-        return s.extraTimeEnabled && grantsToday >= s.extraTimeDailyMax
     }
 
     private fun noExtraLeft() {

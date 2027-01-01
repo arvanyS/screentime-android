@@ -125,14 +125,29 @@ data class ChallengeConfig(
         return false
     }
 
+    /** Same enabled tasks, hidden values ignored */
+    fun sameTasks(other: ChallengeConfig) = !isWeakerThan(other) && !other.isWeakerThan(this)
+
+    /** Barcode needs a registered barcode */
+    fun usable(hasBarcodes: Boolean) = if (hasBarcodes) this else copy(barcodeEnabled = false)
+
     companion object {
         const val MIN_WAIT_MINUTES = 2
 
-        /** Strict default: two long texts */
-        val PROTECTION_DEFAULT = ChallengeConfig(mathEnabled = false, textEnabled = true, textLength = TextLength.LONG, textCount = 2)
+        /** Extra wait before removing protection */
+        const val REMOVAL_WAIT_MINUTES = 5
 
         /** New rules: no challenge */
         val NONE = ChallengeConfig(mathEnabled = false)
+
+        /** Protection default: five minute wait */
+        val PROTECTION_DEFAULT = NONE.copy(waitEnabled = true, waitMinutes = 5)
+
+        /** Protection defaults before 1.3.1 */
+        val OLD_PROTECTION_DEFAULTS = listOf(
+            NONE.copy(mathEnabled = true, mathDifficulty = Difficulty.HARD, mathCount = 5),
+            NONE.copy(textEnabled = true, textLength = TextLength.LONG, textCount = 2),
+        )
     }
 }
 
@@ -153,6 +168,9 @@ data class AppRule(
     val hasAnyLimit: Boolean
         get() = dailyLimitMin != null || weeklyLimitMin != null || dailyLaunches != null ||
             weeklyLaunches != null || scheduleActive
+
+    /** Actually limits something */
+    val active: Boolean get() = enabled && hasAnyLimit
 
     val scheduleActive: Boolean
         get() = blockEnabled && blockRanges.isNotEmpty() && (blockDays and Days.ALL) != 0
@@ -184,6 +202,9 @@ data class SleepConfig(
 
     fun isOnAt(weekday: Int, minute: Int) = active && Ranges.covers(ranges, days, weekday, minute)
 
+    /** Fully switches off [old]? */
+    fun turnsOff(old: SleepConfig) = old.active && !active
+
     /** Easier than [old]? */
     fun isLooserThan(old: SleepConfig): Boolean {
         if (!old.active) return false
@@ -212,19 +233,21 @@ data class SleepConfig(
     }
 }
 
+/** Fixed extra time and opening rules */
+object ExtraTime {
+    const val MINUTES = 10
+    const val DAILY_MAX = 3
+
+    /** Quick returns are not new opens */
+    const val LAUNCH_GRACE_MS = 60_000L
+}
+
 @Serializable
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
-    /** Empty = system language */
-    val language: String = "",
     val warningThresholds: List<Int> = listOf(5, 1),
     val liveCountdown: Boolean = true,
     val launchWarning: Boolean = true,
-    val extraTimeEnabled: Boolean = true,
-    val extraTimeMinutes: Int = 10,
-    val extraTimeDailyMax: Int = 3,
-    val extraTimeEscalate: Boolean = true,
-    val launchGraceSec: Int = 60,
     val strictMode: Boolean = true,
     val protectionChallenge: ChallengeConfig = ChallengeConfig.PROTECTION_DEFAULT,
     val hideIcon: Boolean = false,
@@ -232,4 +255,16 @@ data class AppSettings(
     /** Not counted in screen time */
     val statsExcluded: Set<String> = emptySet(),
     val sleep: SleepConfig = SleepConfig(),
-)
+    /** Saved format, 0 = before 1.3.1 */
+    val schema: Int = 0,
+) {
+    /** Replaces untouched old defaults once */
+    fun migrated(): AppSettings = if (schema >= SCHEMA) this else copy(
+        schema = SCHEMA,
+        protectionChallenge = if (ChallengeConfig.OLD_PROTECTION_DEFAULTS.any { it.sameTasks(protectionChallenge) }) {
+            ChallengeConfig.PROTECTION_DEFAULT
+        } else protectionChallenge,
+    )
+
+    companion object { private const val SCHEMA = 1 }
+}

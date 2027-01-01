@@ -1,5 +1,6 @@
 package com.mctech.screentime.ui.sleep
 
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.BrightnessLow
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.material.icons.rounded.Thermostat
@@ -37,10 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Adb
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
@@ -52,13 +52,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,20 +89,24 @@ import com.mctech.screentime.ui.components.DayChips
 import com.mctech.screentime.ui.LocalGuard
 import com.mctech.screentime.ui.components.ChallengeEditor
 import com.mctech.screentime.ui.components.FoldCard
+import com.mctech.screentime.ui.components.NoChallengeDialog
 import com.mctech.screentime.ui.components.challengeSummary
 import com.mctech.screentime.ui.rule.ForbiddenClock
 import com.mctech.screentime.ui.rule.RangeChips
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+/** [draft] null = nothing changed */
 @Composable
-fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
+fun SleepScreen(nav: NavController, draft: SleepConfig?, onDraft: (SleepConfig?) -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val g = ctx.graph
     val guard = LocalGuard.current
     val barcodes by g.guard.barcodes.collectAsStateWithLifecycle(emptyList())
     val s by g.settings.settings.collectAsStateWithLifecycle()
-    val cfg = s.sleep
+    val saved = s.sleep
+    val cfg = draft ?: saved
+    val editing by rememberUpdatedState(cfg)
     var secure by remember { mutableStateOf(DisplayCaps.hasSecureSettings(ctx)) }
     var service by remember { mutableStateOf(Permissions.hasAccessibility(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
@@ -111,6 +116,7 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
         tick++
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { SleepPreview.stop() }
+    DisposableEffect(Unit) { onDispose { SleepPreview.stop() } }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -118,24 +124,51 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
         }
     }
 
-    // Resets sliders on cancel
-    var rev by remember { mutableIntStateOf(0) }
-    fun change(transform: (SleepConfig) -> SleepConfig) {
-        val old = g.settings.current.sleep
-        val new = transform(old)
-        if (new == old) return
-        if (!old.challenge.isEmpty && new.isLooserThan(old)) {
-            guard.challenge(
-                ctx.getString(R.string.sleep_challenge_title), old.challenge,
-                { g.settings.update { it.copy(sleep = new) } },
-                { rev++ },
-            )
-        } else g.settings.update { it.copy(sleep = new) }
+    fun change(transform: (SleepConfig) -> SleepConfig) = onDraft(transform(editing).takeIf { it != saved })
+
+    fun store(new: SleepConfig) {
+        g.settings.update { it.copy(sleep = new) }
+        onDraft(null)
+        Toast.makeText(ctx, R.string.rule_saved, Toast.LENGTH_SHORT).show()
     }
 
+    /** Challenge when loosening, plus a wait when turning off */
+    fun saveChecked() {
+        val removal = cfg.turnsOff(saved)
+        if (removal || (!saved.challenge.isEmpty && cfg.isLooserThan(saved))) {
+            val title = if (removal) R.string.sleep_challenge_off_title else R.string.sleep_challenge_title
+            guard.challenge(ctx.getString(title), saved.challenge, removal) { store(cfg) }
+        } else store(cfg)
+    }
+
+    var confirmNoChallenge by remember { mutableStateOf(false) }
+    if (confirmNoChallenge) NoChallengeDialog(onDismiss = { confirmNoChallenge = false }) { confirmNoChallenge = false; saveChecked() }
+
+    Box(modifier.fillMaxSize()) {
+        SleepSections(nav, cfg, saved, secure, service, tick, barcodes.size, ::change)
+        if (draft != null) FloatingActionButton(
+            onClick = { if (cfg.active && cfg.challenge.isEmpty) confirmNoChallenge = true else saveChecked() },
+            shape = CircleShape,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        ) { Icon(Icons.Rounded.Check, stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+private fun SleepSections(
+    nav: NavController,
+    cfg: SleepConfig,
+    saved: SleepConfig,
+    secure: Boolean,
+    service: Boolean,
+    tick: Int,
+    barcodeCount: Int,
+    change: ((SleepConfig) -> SleepConfig) -> Unit,
+) {
     LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        Modifier.fillMaxSize(),
+        // Room for the save button
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -147,7 +180,7 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
 
         if (!service) item { ServiceWarning { nav.navigate(Routes.PERMISSIONS) } }
 
-        item { StatusCard(cfg, secure, tick) { on -> change { it.copy(enabled = on) } } }
+        item { StatusCard(cfg, saved, secure, tick) { on -> change { it.copy(enabled = on) } } }
 
         item {
             FoldCard(stringResource(R.string.sleep_effects), Icons.Rounded.Contrast, summary = effectsSummary(cfg, secure)) {
@@ -160,15 +193,23 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 EffectRow(Icons.Rounded.BrightnessLow, stringResource(R.string.sleep_dim), cfg.dimEnabled, { v -> change { it.copy(dimEnabled = v) } })
                 GradientSlider(
-                    cfg.dimLevel, SleepConfig.MIN_DIM, SleepConfig.MAX_DIM, DIM_COLORS, DIM_DOT, cfg.dimEnabled, rev,
-                ) { v -> change { it.copy(dimLevel = v) } }
+                    cfg.dimLevel, SleepConfig.MIN_DIM, SleepConfig.MAX_DIM, DIM_COLORS, DIM_DOT, cfg.dimEnabled,
+                    onMove = { SleepPreview.hold(cfg.copy(dimLevel = it)) },
+                ) { v ->
+                    SleepPreview.release(cfg.copy(dimLevel = v))
+                    change { it.copy(dimLevel = v) }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 EffectRow(Icons.Rounded.Thermostat, stringResource(R.string.sleep_warm), cfg.warmEnabled, { v -> change { it.copy(warmEnabled = v) } })
                 GradientSlider(
-                    cfg.warmLevel, 0, SleepConfig.MAX_WARM, WARM_COLORS, WARM_DOT, cfg.warmEnabled, rev,
-                ) { v -> change { it.copy(warmLevel = v) } }
+                    cfg.warmLevel, 0, SleepConfig.MAX_WARM, WARM_COLORS, WARM_DOT, cfg.warmEnabled,
+                    onMove = { SleepPreview.hold(cfg.copy(warmLevel = it)) },
+                ) { v ->
+                    SleepPreview.release(cfg.copy(warmLevel = v))
+                    change { it.copy(warmLevel = v) }
+                }
                 Spacer(Modifier.height(4.dp))
-                PreviewButton(enabled = service && effective(cfg, secure))
+                PreviewButton(cfg, enabled = service && effective(cfg, secure))
             }
         }
 
@@ -176,43 +217,19 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
             FoldCard(
                 stringResource(R.string.sleep_hours), Icons.Rounded.Schedule,
                 initiallyOpen = false, summary = hoursSummary(cfg),
-            ) { HoursContent(cfg, ::change) }
+            ) { HoursContent(cfg, change) }
         }
 
         item {
-            FoldCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension, summary = challengeSummary(cfg.challenge)) {
+            FoldCard(stringResource(R.string.rule_challenges), Icons.Rounded.Extension, summary = challengeSummary(cfg.challenge, barcodeCount > 0)) {
                 Text(
                     stringResource(R.string.sleep_challenges_hint), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ChallengeEditor(
-                    cfg.challenge, barcodes.size, { c -> change { it.copy(challenge = c) } },
+                    cfg.challenge, barcodeCount, { c -> change { it.copy(challenge = c) } },
                     emptyNote = stringResource(R.string.sleep_challenges_none), emptyIsWarning = false,
                 ) { nav.navigate(Routes.BARCODES) }
-            }
-        }
-
-        item {
-            FoldCard(
-                stringResource(R.string.sleep_adb_title), Icons.Rounded.Adb,
-                summary = stringResource(if (secure) R.string.sleep_adb_short_ok else R.string.sleep_adb_short_missing),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (secure) Icons.Rounded.CheckCircle else Icons.Rounded.Warning, null,
-                        tint = if (secure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        stringResource(if (secure) R.string.sleep_adb_granted else R.string.sleep_adb_missing),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                TextButton(onClick = { nav.navigate(Routes.SLEEP_GUIDE) }, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.sleep_adb_open_guide))
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
-                }
             }
         }
     }
@@ -222,18 +239,18 @@ fun SleepScreen(nav: NavController, modifier: Modifier = Modifier) {
 private fun effective(cfg: SleepConfig, secure: Boolean) = (cfg.grayscale && secure) || cfg.dimEnabled || cfg.warmEnabled
 
 @Composable
-private fun StatusCard(cfg: SleepConfig, secure: Boolean, tick: Int, onToggle: (Boolean) -> Unit) {
+private fun StatusCard(cfg: SleepConfig, saved: SleepConfig, secure: Boolean, tick: Int, onToggle: (Boolean) -> Unit) {
     val days = stringArrayResource(R.array.weekdays_short)
-    val (title, detail) = remember(cfg, tick) {
+    val (title, detail) = remember(saved, tick) {
         val now = System.currentTimeMillis()
-        val on = SleepSchedule.isOn(cfg, now)
-        val next = SleepSchedule.nextChange(cfg, now)
+        val on = SleepSchedule.isOn(saved, now)
+        val next = SleepSchedule.nextChange(saved, now)
         val at = next?.let {
             val clock = TimeUtil.formatClock(TimeUtil.minuteOfDay(it))
             if (it - now < 24 * 3_600_000L) clock else "${days[TimeUtil.weekdayIndex(TimeUtil.dayOf(it))]} $clock"
         }
         when {
-            !cfg.enabled -> R.string.sleep_state_off to null
+            !saved.enabled -> R.string.sleep_state_off to null
             on -> R.string.sleep_state_on to at?.let { R.string.sleep_ends to it }
             else -> R.string.sleep_state_waiting to at?.let { R.string.sleep_starts to it }
         }
@@ -258,6 +275,7 @@ private fun StatusCard(cfg: SleepConfig, secure: Boolean, tick: Int, onToggle: (
                 Switch(checked = cfg.enabled, onCheckedChange = onToggle)
             }
             val hint = when {
+                cfg != saved -> R.string.sleep_unsaved
                 !cfg.enabled -> R.string.sleep_disabled_hint
                 !effective(cfg, secure) -> R.string.sleep_no_effect
                 else -> null
@@ -304,10 +322,12 @@ private fun GradientSlider(
     colors: List<Pair<Float, Color>>,
     dot: Color,
     enabled: Boolean,
-    syncKey: Int,
+    onMove: (Int) -> Unit,
     onCommit: (Int) -> Unit,
 ) {
-    var v by remember(value, syncKey) { mutableIntStateOf(value) }
+    var v by remember(value) { mutableIntStateOf(value) }
+    val move by rememberUpdatedState(onMove)
+    val commit by rememberUpdatedState(onCommit)
     val fade by animateFloatAsState(if (enabled) 1f else 0.35f, label = "fade")
     val track = 26.dp
     val knob = 30.dp
@@ -317,17 +337,21 @@ private fun GradientSlider(
         return (((min + f * (max - min)) / 5f).roundToInt() * 5).coerceIn(min, max)
     }
     val input = if (!enabled) Modifier else Modifier
-        .pointerInput(min, max, value, syncKey) { detectTapGestures { v = valueAt(it.x, size.width); onCommit(v) } }
-        .pointerInput(min, max, value, syncKey) {
+        .pointerInput(min, max, value) { detectTapGestures { v = valueAt(it.x, size.width); commit(v) } }
+        .pointerInput(min, max, value) {
             detectHorizontalDragGestures(
-                onDragStart = { v = valueAt(it.x, size.width) },
-                onDragEnd = { onCommit(v) },
-                onDragCancel = { onCommit(v) },
-            ) { change, _ -> change.consume(); v = valueAt(change.position.x, size.width) }
+                onDragStart = { v = valueAt(it.x, size.width); move(v) },
+                onDragEnd = { commit(v) },
+                onDragCancel = { commit(v) },
+            ) { change, _ ->
+                change.consume()
+                val next = valueAt(change.position.x, size.width)
+                if (next != v) { v = next; move(next) }
+            }
         }
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(knob).padding(horizontal = 2.dp).alpha(fade)
-            .semantics { stateDescription = "%$v" }.then(input),
+            .semantics { stateDescription = "$v%" }.then(input),
         contentAlignment = Alignment.CenterStart,
     ) {
         val density = LocalDensity.current
@@ -403,10 +427,11 @@ private fun hoursSummary(cfg: SleepConfig): String {
 }
 
 @Composable
-private fun PreviewButton(enabled: Boolean) {
-    val until by SleepPreview.until.collectAsStateWithLifecycle()
+private fun PreviewButton(cfg: SleepConfig, enabled: Boolean) {
+    val preview by SleepPreview.state.collectAsStateWithLifecycle()
     var left by remember { mutableIntStateOf(0) }
-    LaunchedEffect(until) {
+    LaunchedEffect(preview) {
+        val until = preview?.takeIf { it.countdown }?.until ?: 0L
         while (true) {
             left = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
             if (left == 0) break
@@ -418,7 +443,7 @@ private fun PreviewButton(enabled: Boolean) {
             Text(stringResource(R.string.sleep_previewing, left))
         }
     } else {
-        FilledTonalButton(onClick = { SleepPreview.start() }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        FilledTonalButton(onClick = { SleepPreview.start(cfg) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Visibility, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.sleep_preview, SleepPreview.SECONDS))

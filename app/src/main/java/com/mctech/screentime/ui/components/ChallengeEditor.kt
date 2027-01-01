@@ -3,6 +3,7 @@ package com.mctech.screentime.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Calculate
@@ -34,13 +35,20 @@ import com.mctech.screentime.data.TextLength
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+fun <T> Segmented(
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    icon: ((T) -> ImageVector)? = null,
+    onSelect: (T) -> Unit,
+) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, o ->
             SegmentedButton(
                 selected = o == selected,
                 onClick = { onSelect(o) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                icon = { if (icon != null) Icon(icon(o), null, Modifier.size(18.dp)) else SegmentedButtonDefaults.Icon(o == selected) },
             ) { Text(label(o)) }
         }
     }
@@ -69,13 +77,13 @@ fun lengthLabel(l: TextLength) = stringResource(
 
 /** Chosen challenges in one line */
 @Composable
-fun challengeSummary(config: ChallengeConfig): String {
+fun challengeSummary(config: ChallengeConfig, hasBarcodes: Boolean): String {
     val names = buildList {
-        if (config.mathEnabled) add(stringResource(R.string.ch_math))
-        if (config.textEnabled) add(stringResource(R.string.ch_text))
-        if (config.stepsEnabled) add(stringResource(R.string.ch_walk))
-        if (config.barcodeEnabled) add(stringResource(R.string.ch_barcode))
         if (config.waitEnabled) add(stringResource(R.string.ch_wait))
+        if (config.textEnabled) add(stringResource(R.string.ch_text))
+        if (config.mathEnabled) add(stringResource(R.string.ch_math))
+        if (config.stepsEnabled) add(stringResource(R.string.ch_walk))
+        if (config.usable(hasBarcodes).barcodeEnabled) add(stringResource(R.string.ch_barcode))
     }
     return if (names.isEmpty()) stringResource(R.string.ch_none_short) else names.joinToString(", ")
 }
@@ -89,37 +97,8 @@ fun ChallengeEditor(
     emptyIsWarning: Boolean = true,
     onManageBarcodes: () -> Unit,
 ) {
+    val hasBarcodes = barcodeCount > 0
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ToggleHeader(Icons.Rounded.Calculate, stringResource(R.string.ch_math), null, config.mathEnabled) {
-            onChange(config.copy(mathEnabled = it))
-        }
-        if (config.mathEnabled) {
-            Segmented(Difficulty.entries, config.mathDifficulty, { difficultyLabel(it) }) { onChange(config.copy(mathDifficulty = it)) }
-            LabeledStepper(stringResource(R.string.ch_question_count), config.mathCount, { onChange(config.copy(mathCount = it)) }, 1, 20)
-        }
-        HorizontalDivider()
-        ToggleHeader(Icons.Rounded.Keyboard, stringResource(R.string.ch_text), null, config.textEnabled) {
-            onChange(config.copy(textEnabled = it))
-        }
-        if (config.textEnabled) {
-            Segmented(TextLength.entries, config.textLength, { lengthLabel(it) }) { onChange(config.copy(textLength = it)) }
-            LabeledStepper(stringResource(R.string.ch_text_count), config.textCount, { onChange(config.copy(textCount = it)) }, 1, 10)
-        }
-        HorizontalDivider()
-        ToggleHeader(Icons.AutoMirrored.Rounded.DirectionsWalk, stringResource(R.string.ch_walk), null, config.stepsEnabled) {
-            onChange(config.copy(stepsEnabled = it))
-        }
-        if (config.stepsEnabled) {
-            LabeledStepper(stringResource(R.string.ch_steps), config.steps, { onChange(config.copy(steps = it)) }, 10, 5000, 10)
-        }
-        HorizontalDivider()
-        ToggleHeader(
-            Icons.Rounded.QrCodeScanner, stringResource(R.string.ch_barcode),
-            if (barcodeCount > 0) stringResource(R.string.ch_barcode_count, barcodeCount) else stringResource(R.string.ch_barcode_none),
-            config.barcodeEnabled, enabled = barcodeCount > 0 || config.barcodeEnabled,
-        ) { onChange(config.copy(barcodeEnabled = it)) }
-        TextButton(onClick = onManageBarcodes) { Text(stringResource(R.string.manage_barcodes)) }
-        HorizontalDivider()
         ToggleHeader(Icons.Rounded.HourglassTop, stringResource(R.string.ch_wait), null, config.waitEnabled) {
             onChange(config.copy(waitEnabled = it, waitMinutes = config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES)))
         }
@@ -131,7 +110,38 @@ fun ChallengeEditor(
                 format = { waitFmt.format(it) },
             )
         }
-        if (config.isEmpty) {
+        HorizontalDivider()
+        ToggleHeader(Icons.Rounded.Keyboard, stringResource(R.string.ch_text), null, config.textEnabled) {
+            onChange(config.copy(textEnabled = it))
+        }
+        if (config.textEnabled) {
+            Segmented(TextLength.entries, config.textLength, { lengthLabel(it) }) { onChange(config.copy(textLength = it)) }
+            LabeledStepper(stringResource(R.string.ch_text_count), config.textCount, { onChange(config.copy(textCount = it)) }, 1, 10)
+        }
+        HorizontalDivider()
+        ToggleHeader(Icons.Rounded.Calculate, stringResource(R.string.ch_math), null, config.mathEnabled) {
+            onChange(config.copy(mathEnabled = it))
+        }
+        if (config.mathEnabled) {
+            Segmented(Difficulty.entries, config.mathDifficulty, { difficultyLabel(it) }) { onChange(config.copy(mathDifficulty = it)) }
+            LabeledStepper(stringResource(R.string.ch_question_count), config.mathCount, { onChange(config.copy(mathCount = it)) }, 1, 20)
+        }
+        HorizontalDivider()
+        ToggleHeader(Icons.AutoMirrored.Rounded.DirectionsWalk, stringResource(R.string.ch_walk), null, config.stepsEnabled) {
+            onChange(config.copy(stepsEnabled = it))
+        }
+        if (config.stepsEnabled) {
+            LabeledStepper(stringResource(R.string.ch_steps), config.steps, { onChange(config.copy(steps = it)) }, 10, 5000, 10)
+        }
+        HorizontalDivider()
+        // Needs a registered barcode
+        ToggleHeader(
+            Icons.Rounded.QrCodeScanner, stringResource(R.string.ch_barcode),
+            if (hasBarcodes) stringResource(R.string.ch_barcode_count, barcodeCount) else stringResource(R.string.ch_barcode_none),
+            config.usable(hasBarcodes).barcodeEnabled, enabled = hasBarcodes,
+        ) { onChange(config.copy(barcodeEnabled = it)) }
+        TextButton(onClick = onManageBarcodes) { Text(stringResource(R.string.manage_barcodes)) }
+        if (config.usable(hasBarcodes).isEmpty) {
             Text(
                 emptyNote, style = MaterialTheme.typography.bodySmall,
                 color = if (emptyIsWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

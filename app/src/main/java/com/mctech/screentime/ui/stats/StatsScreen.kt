@@ -39,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +57,7 @@ import com.mctech.screentime.ui.components.SectionCard
 import com.mctech.screentime.ui.components.Segmented
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -167,10 +167,9 @@ fun StatsScreen(nav: NavController, modifier: Modifier = Modifier) {
 
 @Composable
 fun periodTitle(period: Period, anchor: Int): String {
-    val locale = LocalConfiguration.current.locales[0]
     val today = TimeUtil.today()
     val (from, to) = periodRange(period, anchor)
-    val medium = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    val medium = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.ENGLISH)
     return when (period) {
         Period.DAY -> when (anchor) {
             today -> stringResource(R.string.today)
@@ -179,8 +178,7 @@ fun periodTitle(period: Period, anchor: Int): String {
         }
         Period.WEEK -> if (from == TimeUtil.weekStart(today)) stringResource(R.string.this_week)
         else TimeUtil.date(from).format(medium) + " – " + TimeUtil.date(to).format(medium)
-        Period.MONTH -> TimeUtil.date(from).format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
-            .replaceFirstChar { it.titlecase(locale) }
+        Period.MONTH -> TimeUtil.date(from).format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.ENGLISH))
     }
 }
 
@@ -243,10 +241,9 @@ private fun ChallengeStatsCard(d: StatsData) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniStat(stringResource(R.string.stats_blocked), (d.events[EventType.BLOCKED] ?: 0).toString(), Modifier.weight(1f))
             MiniStat(stringResource(R.string.stats_extra), (d.events[EventType.EXTRA_GRANTED] ?: 0).toString(), Modifier.weight(1f))
-            MiniStat(stringResource(R.string.stats_unlocked), (d.events[EventType.UNLOCKED_DAY] ?: 0).toString(), Modifier.weight(1f))
+            MiniStat(stringResource(R.string.stats_solved), (d.events[EventType.CHALLENGE_SOLVED] ?: 0).toString(), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStat(stringResource(R.string.stats_solved), (d.events[EventType.CHALLENGE_SOLVED] ?: 0).toString(), Modifier.weight(1f))
             MiniStat(stringResource(R.string.stats_gave_up), (d.events[EventType.CHALLENGE_CANCELLED] ?: 0).toString(), Modifier.weight(1f))
             MiniStat(stringResource(R.string.stats_steps_total), d.allTimeSteps.toString(), Modifier.weight(1f))
         }

@@ -1,11 +1,14 @@
 package com.mctech.screentime.core
 
+import java.text.Normalizer
 import java.util.Locale
 
-/** Locale-free text normalisation */
-fun String.norm(): String = lowercase(Locale.ROOT)
-    .replace('ı', 'i')
-    .replace("i̇", "i")
-    .replace('ş', 's').replace('ğ', 'g').replace('ü', 'u')
-    .replace('ö', 'o').replace('ç', 'c')
-    .replace(' ', ' ')
+private val MARKS = Regex("\\p{Mn}+")
+
+/** Ignores case and accents in any language */
+fun String.norm(): String {
+    // Upper first folds special lowercase letters
+    val folded = uppercase(Locale.ROOT).lowercase(Locale.ROOT).replace('\u00A0', ' ')
+    if (folded.all { it.code < 128 }) return folded
+    return Normalizer.normalize(folded, Normalizer.Form.NFD).replace(MARKS, "")
+}

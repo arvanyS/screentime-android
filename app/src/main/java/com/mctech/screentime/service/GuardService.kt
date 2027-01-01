@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -18,9 +19,9 @@ import androidx.core.content.ContextCompat
 import com.mctech.screentime.AppGraph
 import com.mctech.screentime.R
 import com.mctech.screentime.core.TimeUtil
-import com.mctech.screentime.core.localized
 import com.mctech.screentime.data.AppRule
 import com.mctech.screentime.data.BlockReason
+import com.mctech.screentime.data.ExtraTime
 import com.mctech.screentime.data.OverrideState
 import com.mctech.screentime.data.db.EventType
 import com.mctech.screentime.domain.Evaluation
@@ -52,6 +53,7 @@ class GuardService : AccessibilityService() {
     private lateinit var notifier: Notifier
     private lateinit var overlay: BlockOverlay
     private lateinit var filters: DisplayFilters
+    private lateinit var detector: ProtectionDetector
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val workerExecutor = Executors.newSingleThreadExecutor()
     private val worker = workerExecutor.asCoroutineDispatcher()
@@ -66,6 +68,7 @@ class GuardService : AccessibilityService() {
     /** Front since (wall clock) */
     private var currentSince = 0L
     private var generation = 0
+    private var session: Session? = null
     private var lastBlocked: String? = null
     private val lastExit = HashMap<String, Long>()
     /** Mid-session blocks */
@@ -80,11 +83,24 @@ class GuardService : AccessibilityService() {
     private var lastBlockPkg: String? = null
     private var lastBlockAt = 0L
     private var connected = false
+    /** Last activity in system settings */
+    private var settingsWindow: String? = null
     /** Filters off during uninstall */
     private var filtersHeld = false
 
     private val settings get() = graph.settings.current
     private val protectionCheck = Runnable { checkProtection() }
+
+    /** Allowed app in front, usage at [at] */
+    private class Session(val pkg: String, val ms: Long, val at: Long = SystemClock.elapsedRealtime())
+
+    /** Limited apps can be removed or reinstalled */
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Keep a running countdown
+            if (session == null) updateIdle()
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -101,6 +117,7 @@ class GuardService : AccessibilityService() {
         graph = applicationContext.graph
         notifier = Notifier(this)
         notifier.clearProblem()
+        notifier.startForeground(this, settings.strictMode)
         overlay = BlockOverlay(this)
         filters = DisplayFilters(this)
         refreshPackages()
@@ -113,6 +130,15 @@ class GuardService : AccessibilityService() {
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            this, packageReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -129,7 +155,7 @@ class GuardService : AccessibilityService() {
                 syncSleep()
             }
         }
-        scope.launch { SleepPreview.until.collect { syncSleep() } }
+        scope.launch { SleepPreview.state.collect { syncSleep() } }
         current = rootInActiveWindow?.packageName?.toString()
         updateIdle()
     }
@@ -139,10 +165,18 @@ class GuardService : AccessibilityService() {
         val ex = graph.usage.excluded()
         launchers = runCatching {
             packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-                .map { it.activityInfo.packageName }.toSet()
+                // Settings has a fallback home screen
+                .map { it.activityInfo.packageName }.toSet() - ProtectionDetector.SETTINGS_PACKAGES
         }.getOrDefault(emptySet())
         // Not counted as leaving an app
-        ignored = ex - launchers - packageName + SYSTEM_OVERLAYS
+        ignored = ex - launchers - ProtectionDetector.SETTINGS_PACKAGES - packageName + SYSTEM_OVERLAYS
+        detector = ProtectionDetector(this, launchers)
+    }
+
+    /** Button names follow the phone's language */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (connected) detector = ProtectionDetector(this, launchers)
     }
 
     // Events
@@ -152,8 +186,16 @@ class GuardService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return
+                // Panels only, not the shade
+                if (pkg == ProtectionDetector.SYSTEM_UI && event.className?.startsWith("android.") == false && strictActive()) {
+                    scheduleProtectionCheck(60)
+                }
                 if (pkg in ignored) return
                 if (overlay.isShowing && pkg == packageName) return
+                if (pkg in ProtectionDetector.SETTINGS_PACKAGES) {
+                    // Dialogs keep their activity
+                    event.className?.toString()?.takeIf { !it.startsWith("android.") }?.let { settingsWindow = it }
+                } else settingsWindow = null
                 if (watchProtection()) {
                     if (pkg in ProtectionDetector.SETTINGS_PACKAGES || pkg in launchers) scheduleProtectionCheck(120)
                 }
@@ -173,6 +215,7 @@ class GuardService : AccessibilityService() {
         currentSince = now
         generation++
         cancelTimers()
+        endSession()
         if (prev != null && prev in rules) {
             if (prev == lastBlocked) lastBlocked = null else lastExit[prev] = now
         }
@@ -183,7 +226,7 @@ class GuardService : AccessibilityService() {
         updateContentWatch(pkg)
         if (!screenOn) return
         val rule = rules[pkg]
-        if (rule == null || !rule.enabled || !rule.hasAnyLimit) {
+        if (rule == null || !rule.active) {
             updateIdle()
             return
         }
@@ -194,7 +237,7 @@ class GuardService : AccessibilityService() {
         cancelTimers()
         val pkg = current
         val rule = pkg?.let { rules[it] }
-        if (pkg != null && rule != null && rule.enabled && rule.hasAnyLimit && screenOn) {
+        if (pkg != null && rule != null && rule.active && screenOn) {
             generation++
             evaluate(pkg, rule, entry = false)
         } else updateIdle()
@@ -203,6 +246,7 @@ class GuardService : AccessibilityService() {
     private fun onScreenOff() {
         screenOn = false
         cancelTimers()
+        endSession()
         // Don't cover the lock screen
         if (::overlay.isInitialized) overlay.hide()
         current?.let { if (it in rules) lastExit[it] = System.currentTimeMillis() }
@@ -222,19 +266,27 @@ class GuardService : AccessibilityService() {
         onForegroundChanged(pkg)
     }
 
+    /** Keeps the usage if the app gets removed */
+    private fun endSession() {
+        val s = session ?: return
+        session = null
+        val ms = s.ms + SystemClock.elapsedRealtime() - s.at
+        scope.launch(worker) { graph.usage.saveLimited(s.pkg, ms) }
+    }
+
     // Evaluation
 
     private fun evaluate(pkg: String, rule: AppRule, entry: Boolean) {
         val gen = generation
         val now = System.currentTimeMillis()
         val resuming = now - (resumePass[pkg] ?: 0L) < RESUME_PASS_MS
-        val isNewLaunch = entry && !resuming && now - (lastExit[pkg] ?: 0L) > settings.launchGraceSec * 1000L
+        val isNewLaunch = entry && !resuming && now - (lastExit[pkg] ?: 0L) > ExtraTime.LAUNCH_GRACE_MS
         val since = currentSince
         scope.launch {
-            val (ev, ov) = withContext(worker) {
+            val (ev, ov, usedMs) = withContext(worker) {
                 val today = TimeUtil.today()
                 val usage = graph.usage.computeDay(today)
-                var todayMs = usage.ms(pkg)
+                var todayMs = graph.usage.limitedMs(pkg, usage.ms(pkg))
                 // Session started before midnight
                 val dayStart = TimeUtil.dayStart(today)
                 if (pkg !in usage.apps && since in 1 until dayStart) todayMs += now - dayStart
@@ -246,9 +298,10 @@ class GuardService : AccessibilityService() {
                 if (ev is Evaluation.Allowed && isNewLaunch && (rule.dailyLaunches != null || rule.weeklyLaunches != null)) {
                     graph.guard.log(EventType.LAUNCH, pkg)
                 }
-                ev to ov
+                Triple(ev, ov, todayMs)
             }
             if (gen != generation || current != pkg) return@launch
+            session = if (ev is Evaluation.Allowed) Session(pkg, usedMs) else null
             when (ev) {
                 is Evaluation.Blocked -> {
                     val launchLimit = ev.reason == BlockReason.DAILY_LAUNCHES || ev.reason == BlockReason.WEEKLY_LAUNCHES
@@ -325,12 +378,9 @@ class GuardService : AccessibilityService() {
         val model = BlockModel(
             label = label,
             reason = reason,
-            extraEnabled = s.extraTimeEnabled,
-            extraMinutes = s.extraTimeMinutes,
-            extraLeft = (s.extraTimeDailyMax - ov.grantsToday).coerceAtLeast(0),
+            extraLeft = (ExtraTime.DAILY_MAX - ov.grantsToday).coerceAtLeast(0),
         )
-        val ctx = localized()
-        overlay.show(ctx) {
+        overlay.show(this) {
             ScreenTimeTheme(s.theme) {
                 BlockScreen(
                     model = model,
@@ -343,7 +393,7 @@ class GuardService : AccessibilityService() {
             }
         }
         raiseFilters()
-        Toast.makeText(ctx, ctx.getString(R.string.toast_blocked, label), Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.toast_blocked, label), Toast.LENGTH_LONG).show()
         updateIdle()
         handler.postDelayed({ detectResidualWindow(pkg) }, 700)
     }
@@ -428,8 +478,12 @@ class GuardService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         val launcherMode = pkg in launchers
-        if (!launcherMode && pkg !in ProtectionDetector.SETTINGS_PACKAGES) return
-        if (!ProtectionDetector.isProtectedScreen(root, launcherMode)) return
+        val protected = when {
+            pkg == ProtectionDetector.SYSTEM_UI -> strict && detector.isActiveAppsPanel(windows)
+            launcherMode || pkg in ProtectionDetector.SETTINGS_PACKAGES -> detector.isProtectedScreen(root, settingsWindow, launcherMode)
+            else -> false
+        }
+        if (!protected) return
         // Release filters before uninstall
         if (filters.systemApplied) {
             filtersHeld = true
@@ -443,7 +497,7 @@ class GuardService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
         scope.launch(worker) { graph.guard.log(EventType.PROTECTION, pkg) }
         val s = settings
-        overlay.show(localized()) {
+        overlay.show(this) {
             ScreenTimeTheme(s.theme) {
                 ProtectionScreen(
                     onBack = { overlay.hide() },
@@ -469,10 +523,11 @@ class GuardService : AccessibilityService() {
         handler.removeCallbacksAndMessages(sleepToken)
         val cfg = settings.sleep
         val now = System.currentTimeMillis()
-        val preview = SleepPreview.isActive(now)
-        val on = preview || SleepSchedule.isOn(cfg, now)
-        filters.apply(if (on) cfg else null, allowSystem = !filtersHeld)
-        val next = listOfNotNull(SleepSchedule.nextChange(cfg, now), SleepPreview.until.value.takeIf { preview }).minOrNull()
+        val preview = SleepPreview.state.value?.takeIf { it.isActive(now) }
+        filters.apply(preview?.config ?: cfg.takeIf { SleepSchedule.isOn(it, now) }, allowSystem = !filtersHeld)
+        // Release syncs again
+        if (preview != null && preview.until == null) return
+        val next = listOfNotNull(SleepSchedule.nextChange(cfg, now), preview?.until).minOrNull()
         if (next != null) handler.postAtTime({ syncSleep() }, sleepToken, SystemClock.uptimeMillis() + (next - now) + 500)
         updateContentWatch(current)
     }
@@ -481,7 +536,7 @@ class GuardService : AccessibilityService() {
 
     private fun updateIdle() {
         if (!::notifier.isInitialized) return
-        notifier.idle(rules.values.count { it.enabled && it.hasAnyLimit }, settings.strictMode)
+        notifier.idle(graph.rules.countActive(rules.values), settings.strictMode)
     }
 
     private fun postTimer(delayMs: Long, block: () -> Unit) {
@@ -493,7 +548,7 @@ class GuardService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         shutdown()
         if (::notifier.isInitialized) {
-            notifier.clearStatus()
+            notifier.clearStatus(this)
             notifier.serviceProblem()
         }
         return super.onUnbind(intent)
@@ -524,6 +579,7 @@ class GuardService : AccessibilityService() {
         if (::filters.isInitialized) runCatching { filters.apply(null) }
         connected = false
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { unregisterReceiver(packageReceiver) }
         handler.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.hide()
         scope.cancel()

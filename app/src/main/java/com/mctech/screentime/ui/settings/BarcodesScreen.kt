@@ -49,6 +49,7 @@ import com.mctech.screentime.ui.challenge.BarcodeScanner
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,16 +100,19 @@ fun BarcodesScreen(nav: NavController) {
             if (list.isEmpty() && !scanning) item {
                 Text(stringResource(R.string.barcode_empty), modifier = Modifier.padding(vertical = 24.dp))
             }
+            if (list.size == 1) item {
+                Text(stringResource(R.string.barcode_last_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             items(list, key = { it.id }) { b ->
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ListItem(
                         leadingContent = { Icon(Icons.Rounded.QrCode2, null) },
                         headlineContent = { Text(b.label) },
-                        supportingContent = { Text(DateFormat.getDateInstance().format(Date(b.createdAt))) },
+                        supportingContent = { Text(DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.ENGLISH).format(Date(b.createdAt))) },
                         trailingContent = {
                             androidx.compose.foundation.layout.Row {
                                 IconButton(onClick = { renaming = b }) { Icon(Icons.Rounded.Edit, null) }
-                                IconButton(onClick = {
+                                IconButton(enabled = list.size > 1, onClick = {
                                     guard.run(true) { scope.launch { g.guard.deleteBarcode(b.id) } }
                                 }) { Icon(Icons.Rounded.Delete, null) }
                             }

@@ -44,6 +44,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -257,14 +259,13 @@ fun NumberBox(
     min: Int = 0,
     enabled: Boolean = true,
     pad2: Boolean = false,
-    syncKey: Any? = null,
     width: Dp = 52.dp,
 ) {
     fun fmt(v: Int) = if (pad2) v.toString().padStart(2, '0') else v.toString()
     val digits = max.toString().length
     var text by remember { mutableStateOf(fmt(value)) }
     var lastCommitted by remember { mutableIntStateOf(value) }
-    LaunchedEffect(value, syncKey) {
+    LaunchedEffect(value) {
         text = fmt(value)
         lastCommitted = value
     }
@@ -306,29 +307,28 @@ fun NumberBox(
     }
 }
 
-/** Label with a number box */
+/** Saving without any challenge */
 @Composable
-fun NumberRow(
-    title: String,
-    value: Int,
-    onCommit: (Int) -> Unit,
-    max: Int,
-    min: Int = 0,
-    unit: String? = null,
-    hint: String? = null,
-    syncKey: Any? = null,
-) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        NumberBox(value, onCommit, max, min = min, syncKey = syncKey, width = 64.dp)
-        // Reserve the unit column
-        Spacer(Modifier.width(6.dp))
-        Text(unit.orEmpty(), Modifier.width(26.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+fun NoChallengeDialog(onDismiss: () -> Unit, onSave: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rule_no_challenge_title)) },
+        text = { Text(stringResource(R.string.rule_no_challenge_text)) },
+        confirmButton = { TextButton(onClick = onSave) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Unsaved changes warning */
+@Composable
+fun DiscardDialog(onDismiss: () -> Unit, onDiscard: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rule_discard_title)) },
+        text = { Text(stringResource(R.string.rule_discard_text)) },
+        confirmButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.rule_discard)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

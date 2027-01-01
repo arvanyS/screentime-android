@@ -22,9 +22,15 @@ class AppInfoCache(private val context: Context) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
 
-    fun label(pkg: String): String = labels.getOrPut(pkg) {
-        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-    }
+    /** Missing apps are not cached */
+    fun label(pkg: String): String = labels[pkg]
+        ?: runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()?.also { labels[pkg] = it }
+        ?: pkg
+
+    fun isInstalled(pkg: String): Boolean = runCatching { pm.getApplicationInfo(pkg, 0) }.isSuccess
+
+    /** Changes with every reinstall */
+    fun installedAt(pkg: String): Long = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrDefault(0L)
 
     fun cachedIcon(pkg: String, sizePx: Int): ImageBitmap? = icons.get("$pkg@$sizePx")
 

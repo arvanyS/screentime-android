@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -51,7 +53,17 @@ data class OverrideEntity(
     val extraLaunches: Int = 0,
     val scheduleExtraUntil: Long = 0,
     val grants: Int = 0,
-    val unlocked: Boolean = false,
+)
+
+/** Usage of limited apps, survives reinstalls */
+@Entity(tableName = "limited_usage", primaryKeys = ["day", "pkg"])
+data class LimitedUsageEntity(
+    val day: Int,
+    val pkg: String,
+    val installedAt: Long,
+    /** Used before the last reinstall */
+    val baseMs: Long,
+    val totalMs: Long,
 )
 
 @Entity(tableName = "barcodes")
@@ -65,7 +77,7 @@ data class BarcodeEntity(
 object EventType {
     const val BLOCKED = 1          // value = BlockReason ordinal
     const val EXTRA_GRANTED = 2    // value = minutes, 0 = launch
-    const val UNLOCKED_DAY = 3
+    const val UNLOCKED_DAY = 3     // history only, before 1.3.1
     const val CHALLENGE_SOLVED = 4
     const val CHALLENGE_CANCELLED = 5
     const val STEPS = 6            // value = steps walked
@@ -187,6 +199,24 @@ interface OverrideDao {
 }
 
 @Dao
+interface LimitedUsageDao {
+    @Query("SELECT * FROM limited_usage WHERE pkg = :pkg AND day = :day")
+    suspend fun get(pkg: String, day: Int): LimitedUsageEntity?
+
+    @Query("SELECT * FROM limited_usage WHERE day = :day")
+    suspend fun forDay(day: Int): List<LimitedUsageEntity>
+
+    @Upsert
+    suspend fun upsert(row: LimitedUsageEntity)
+
+    @Query("UPDATE limited_usage SET totalMs = MAX(totalMs, :ms) WHERE pkg = :pkg AND day = :day")
+    suspend fun raise(pkg: String, day: Int, ms: Long)
+
+    @Query("DELETE FROM limited_usage WHERE day < :before")
+    suspend fun prune(before: Int)
+}
+
+@Dao
 interface BarcodeDao {
     @Query("SELECT * FROM barcodes ORDER BY createdAt")
     fun observeAll(): Flow<List<BarcodeEntity>>
@@ -203,8 +233,8 @@ interface BarcodeDao {
     @Query("UPDATE barcodes SET label = :label WHERE id = :id")
     suspend fun rename(id: Long, label: String)
 
-    @Query("DELETE FROM barcodes WHERE id = :id")
-    suspend fun delete(id: Long)
+    @Query("DELETE FROM barcodes WHERE id = :id AND (SELECT COUNT(*) FROM barcodes) > 1")
+    suspend fun deleteUnlessLast(id: Long)
 
     @Query("DELETE FROM barcodes")
     suspend fun clear()
@@ -213,9 +243,9 @@ interface BarcodeDao {
 @Database(
     entities = [
         RuleEntity::class, DailyUsageEntity::class, HourlyUsageEntity::class, DailyMetaEntity::class,
-        EventEntity::class, OverrideEntity::class, BarcodeEntity::class,
+        EventEntity::class, OverrideEntity::class, LimitedUsageEntity::class, BarcodeEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -223,5 +253,27 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun usage(): UsageDao
     abstract fun events(): EventDao
     abstract fun overrides(): OverrideDao
+    abstract fun limitedUsage(): LimitedUsageDao
     abstract fun barcodes(): BarcodeDao
+
+    companion object {
+        /** Adds limited_usage, drops overrides.unlocked */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE limited_usage (day INTEGER NOT NULL, pkg TEXT NOT NULL, installedAt INTEGER NOT NULL, " +
+                        "baseMs INTEGER NOT NULL, totalMs INTEGER NOT NULL, PRIMARY KEY(day, pkg))",
+                )
+                db.execSQL(
+                    "CREATE TABLE overrides_new (day INTEGER NOT NULL, pkg TEXT NOT NULL, extraMs INTEGER NOT NULL, " +
+                        "extraLaunches INTEGER NOT NULL, scheduleExtraUntil INTEGER NOT NULL, grants INTEGER NOT NULL, PRIMARY KEY(day, pkg))",
+                )
+                db.execSQL(
+                    "INSERT INTO overrides_new SELECT day, pkg, extraMs, extraLaunches, scheduleExtraUntil, grants FROM overrides",
+                )
+                db.execSQL("DROP TABLE overrides")
+                db.execSQL("ALTER TABLE overrides_new RENAME TO overrides")
+            }
+        }
+    }
 }

@@ -39,6 +39,8 @@ import com.mctech.screentime.ui.stats.AppStatsScreen
 class ChallengeRequest(
     val title: String?,
     val config: ChallengeConfig,
+    /** Adds the final five minutes */
+    val removal: Boolean,
     val onSolved: () -> Unit,
     val onCancel: () -> Unit,
 )
@@ -49,14 +51,22 @@ class GuardController(
     private val hasActiveRules: () -> Boolean,
     private val request: (ChallengeRequest) -> Unit,
 ) {
-    fun run(loosens: Boolean, onCancel: () -> Unit = {}, action: () -> Unit) {
+    /** [removes] = a limit or sleep mode goes away */
+    fun run(loosens: Boolean, removes: Boolean = false, onCancel: () -> Unit = {}, action: () -> Unit) {
         val s = settings()
-        if (!loosens || ProtectionPass.isActive() || (!s.strictMode && !hasActiveRules())) action()
-        else request(ChallengeRequest(null, s.protectionChallenge, { ProtectionPass.grant(); action() }, onCancel))
+        val free = !loosens || ProtectionPass.isActive() || (!s.strictMode && !hasActiveRules())
+        if (free) {
+            if (removes) request(ChallengeRequest(null, ChallengeConfig.NONE, true, action, onCancel)) else action()
+            return
+        }
+        val c = s.protectionChallenge
+        // One long wait is enough
+        val waits = c.waitEnabled && c.waitMinutes >= ChallengeConfig.REMOVAL_WAIT_MINUTES
+        request(ChallengeRequest(null, c, removes && !waits, { ProtectionPass.grant(); action() }, onCancel))
     }
 
-    fun challenge(title: String, config: ChallengeConfig, onSolved: () -> Unit, onCancel: () -> Unit) =
-        request(ChallengeRequest(title, config, onSolved, onCancel))
+    fun challenge(title: String, config: ChallengeConfig, removal: Boolean, onSolved: () -> Unit) =
+        request(ChallengeRequest(title, config, removal, onSolved, {}))
 }
 
 val LocalGuard = staticCompositionLocalOf<GuardController> { error("no guard") }
@@ -100,7 +110,9 @@ fun AppRoot(settings: AppSettings) {
                     AppStatsScreen(it.arguments?.getString("pkg").orEmpty(), nav)
                 }
                 composable(Routes.BARCODES) { BarcodesScreen(nav) }
-                composable(Routes.PERMISSIONS) { PermissionsScreen(onboarding = false, onBack = { nav.popBackStack() }) }
+                composable(Routes.PERMISSIONS) {
+                    PermissionsScreen(onboarding = false, onBack = { nav.popBackStack() }, onAdbGuide = { nav.navigate(Routes.SLEEP_GUIDE) })
+                }
                 composable(Routes.PROTECTION_CHALLENGE) { ProtectionChallengeScreen(nav) }
                 composable(Routes.SLEEP_GUIDE) { AdbGuideScreen(nav) }
             }
@@ -117,7 +129,7 @@ fun AppRoot(settings: AppSettings) {
         ) {
             ChallengeFlow(
                 title = req.title ?: stringResource(R.string.challenge_title_protection),
-                steps = remember(req) { buildSteps(req.config, 1, barcodes.isNotEmpty()) },
+                steps = remember(req) { buildSteps(req.config, barcodes.isNotEmpty(), req.removal) },
                 onSolved = {
                     pending = null
                     req.onSolved()

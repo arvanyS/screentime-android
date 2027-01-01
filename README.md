@@ -21,10 +21,10 @@ An Android app that helps you cut down on distracting apps and filters out the b
 - **Per-app limits** — daily / weekly screen time, daily / weekly number of opens
 - **Forbidden hours** — block an app during set time ranges (e.g. 22:00–07:00) on chosen days
 - **Unlock challenges** — get past a limit only by completing math questions, typing a text, walking a number of steps, scanning a registered barcode, or waiting
-- **Sleep mode** — turns the screen black and white, dims it or warms its colors (blue light filter) during the hours you choose
+- **Sleep mode** — turns the screen black and white, dims it or applies a blue light filter during the hours you choose
 - **Tamper protection** — detects attempts to uninstall, force-stop or disable the app and puts a challenge in front of them; optional strict mode and hidden launcher icon
 - **Statistics** — daily and weekly usage charts per app
-- **Extras** — warnings before time runs out, live countdown, Quick Settings tile, backup & restore, light / dark theme, English and Turkish
+- **Extras** — warnings before time runs out, live countdown, Quick Settings tile, backup & restore, light / dark theme
 
 ## Tech Stack
 

@@ -4,8 +4,6 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.room.Room
 import com.mctech.screentime.core.AppInfoCache
 import com.mctech.screentime.core.TimeUtil
@@ -20,12 +18,14 @@ import com.mctech.screentime.work.DailyWorker
 
 /** Manual lazy DI container */
 class AppGraph(private val app: Application) {
-    val db: AppDatabase by lazy { Room.databaseBuilder(app, AppDatabase::class.java, "screentime.db").build() }
+    val db: AppDatabase by lazy { 
+        Room.databaseBuilder(app, AppDatabase::class.java, "screentime.db").addMigrations(AppDatabase.MIGRATION_1_2).build()
+    }
     val state by lazy { StateStore(app) }
     val settings by lazy { SettingsRepository(app) }
-    val rules by lazy { RuleRepository(db, state) }
+    val rules by lazy { RuleRepository(db, state, appInfo::isInstalled) }
     val guard by lazy { GuardRepository(db) }
-    val usage by lazy { UsageRepository(app, db, state, settings) }
+    val usage by lazy { UsageRepository(app, db, state, settings, appInfo::installedAt) }
     val appInfo by lazy { AppInfoCache(app) }
     val backup by lazy { BackupManager(app, db, settings, rules) }
 
@@ -51,11 +51,6 @@ class ScreenTimeApp : Application() {
 val Context.graph: AppGraph get() = (applicationContext as ScreenTimeApp).graph
 
 object AppControl {
-    fun applyLanguage(tag: String) {
-        val locales = if (tag.isBlank()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag)
-        if (AppCompatDelegate.getApplicationLocales() != locales) AppCompatDelegate.setApplicationLocales(locales)
-    }
-
     fun setLauncherIconVisible(context: Context, visible: Boolean) {
         val component = ComponentName(context, "com.mctech.screentime.LauncherAlias")
         val state = if (visible) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED

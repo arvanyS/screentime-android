@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
@@ -31,7 +30,6 @@ import com.mctech.screentime.core.norm
 import androidx.compose.ui.unit.dp
 import com.mctech.screentime.R
 import com.mctech.screentime.data.TextLength
-import java.util.Locale
 
 /** No copy / paste menu */
 private object NoTextToolbar : TextToolbar {
@@ -52,20 +50,17 @@ private fun wordsFor(length: TextLength) = when (length) {
     TextLength.LONG -> 18
 }
 
-/** Folds Turkish letters too */
-private fun String.clean(locale: Locale) = trim().replace(Regex("\\s+"), " ").lowercase(locale).norm()
+private fun String.clean() = trim().replace(Regex("\\s+"), " ").norm()
 
 @Composable
 fun TextChallenge(length: TextLength, count: Int, onDone: () -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    val words = if (locale.language == "tr") WordLists.tr else WordLists.en
-    fun newText() = List(wordsFor(length)) { words.random() }.joinToString(" ")
+    fun newText() = List(wordsFor(length)) { WORDS.random() }.joinToString(" ")
 
     var done by remember { mutableIntStateOf(0) }
     var target by remember { mutableStateOf(newText()) }
     var input by remember { mutableStateOf("") }
     var pasteBlocked by remember { mutableStateOf(false) }
-    val matches = input.clean(locale) == target.clean(locale)
+    val matches = input.clean() == target.clean()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.text_title, done + 1, count), style = MaterialTheme.typography.titleMedium)

@@ -30,12 +30,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mctech.screentime.R
 import com.mctech.screentime.data.BlockReason
+import com.mctech.screentime.data.ExtraTime
 
 data class BlockModel(
     val label: String,
     val reason: BlockReason,
-    val extraEnabled: Boolean,
-    val extraMinutes: Int,
     val extraLeft: Int,
 )
 
@@ -86,21 +85,15 @@ fun BlockScreen(model: BlockModel, onHome: () -> Unit, onUnlock: () -> Unit) {
         message = reasonText(model.reason),
     ) {
         Button(onClick = onHome, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.block_home)) }
-        when {
-            !model.extraEnabled -> FilledTonalButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.block_unlock_today))
-            }
-            model.extraLeft > 0 -> FilledTonalButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (isLaunch) stringResource(R.string.block_extra_launch, model.extraLeft)
-                    else stringResource(R.string.block_extra_time, model.extraMinutes, model.extraLeft)
-                )
-            }
-            else -> Text(
-                stringResource(R.string.block_extra_none), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
+        if (model.extraLeft > 0) FilledTonalButton(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                if (isLaunch) stringResource(R.string.block_extra_launch, model.extraLeft)
+                else stringResource(R.string.block_extra_time, ExtraTime.MINUTES, model.extraLeft)
             )
-        }
+        } else Text(
+            stringResource(R.string.block_extra_none), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center,
+        )
     }
 }
 

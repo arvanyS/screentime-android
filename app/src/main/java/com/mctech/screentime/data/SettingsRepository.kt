@@ -21,7 +21,7 @@ class SettingsRepository(context: Context) {
 
     private fun load(): AppSettings = prefs.getString(KEY, null)?.let {
         runCatching { AppJson.decodeFromString<AppSettings>(it) }.getOrNull()
-    } ?: AppSettings()
+    }.let { it ?: AppSettings() }.migrated()
 
     fun update(transform: (AppSettings) -> AppSettings) {
         val next = transform(_settings.value)

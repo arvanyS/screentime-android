@@ -9,7 +9,6 @@ import androidx.work.WorkerParameters
 import com.mctech.screentime.R
 import com.mctech.screentime.core.Permissions
 import com.mctech.screentime.core.TimeUtil
-import com.mctech.screentime.core.localized
 import com.mctech.screentime.graph
 import com.mctech.screentime.service.Notifier
 import java.util.concurrent.TimeUnit
@@ -39,23 +38,22 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     private suspend fun weeklySummary(context: Context, thisWeek: Int): String? {
         val dao = context.graph.db.usage()
-        val ctx = context.localized()
         val skip = context.graph.settings.current.statsExcluded
         val last = dao.perApp(thisWeek - 7, thisWeek - 1).filter { it.pkg !in skip }
         val total = last.sumOf { it.ms }
         if (total <= 0) return null
         val before = dao.perApp(thisWeek - 14, thisWeek - 8).filter { it.pkg !in skip }.sumOf { it.ms }
         val top = last.maxByOrNull { it.ms }
-        val sb = StringBuilder(ctx.getString(R.string.summary_total, TimeUtil.formatDuration(ctx, total)))
+        val sb = StringBuilder(context.getString(R.string.summary_total, TimeUtil.formatDuration(context, total)))
         if (before > 0) {
             val pct = ((total - before) * 100.0 / before).roundToInt()
             sb.append(' ').append(
-                if (pct <= 0) ctx.getString(R.string.summary_less, abs(pct)) else ctx.getString(R.string.summary_more, pct)
+                if (pct <= 0) context.getString(R.string.summary_less, abs(pct)) else context.getString(R.string.summary_more, pct)
             )
         }
         top?.let {
             sb.append('\n').append(
-                ctx.getString(R.string.summary_top, context.graph.appInfo.label(it.pkg), TimeUtil.formatDuration(ctx, it.ms))
+                context.getString(R.string.summary_top, context.graph.appInfo.label(it.pkg), TimeUtil.formatDuration(context, it.ms))
             )
         }
         return sb.toString()

@@ -6,7 +6,6 @@ import com.mctech.screentime.data.ChallengeConfig
 import com.mctech.screentime.data.Days
 import com.mctech.screentime.data.MinuteRange
 import com.mctech.screentime.data.Ranges
-import com.mctech.screentime.data.TextLength
 import com.mctech.screentime.data.Difficulty
 import com.mctech.screentime.ui.challenge.ChallengeStep
 import com.mctech.screentime.ui.challenge.MathGen
@@ -90,20 +89,15 @@ class Release12Test {
         assertTrue(withWait.copy(waitMinutes = 2).isWeakerThan(withWait))
         assertTrue(withWait.copy(waitEnabled = false).isWeakerThan(withWait))
         assertFalse(withWait.copy(waitMinutes = 10).isWeakerThan(withWait))
-        assertEquals(listOf(ChallengeStep.WaitStep(10)), buildSteps(withWait, 2, hasBarcodes = false))
+        assertEquals(listOf(ChallengeStep.WaitStep(10)), buildSteps(withWait.copy(waitMinutes = 10), hasBarcodes = false))
         // Minimum two minutes
-        assertEquals(listOf(ChallengeStep.WaitStep(2)), buildSteps(withWait.copy(waitMinutes = 1), 1, false))
+        assertEquals(listOf(ChallengeStep.WaitStep(2)), buildSteps(withWait.copy(waitMinutes = 1), false))
     }
 
     @Test
     fun defaults() {
         assertTrue(ChallengeConfig.NONE.isEmpty)
         assertTrue(AppSettings().strictMode)
-        val p = AppSettings().protectionChallenge
-        assertFalse(p.mathEnabled)
-        assertTrue(p.textEnabled)
-        assertEquals(TextLength.LONG, p.textLength)
-        assertEquals(2, p.textCount)
     }
 
     @Test

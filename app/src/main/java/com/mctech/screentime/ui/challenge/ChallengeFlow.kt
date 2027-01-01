@@ -48,16 +48,17 @@ sealed interface ChallengeStep {
     data object ConfirmStep : ChallengeStep
 }
 
-fun buildSteps(config: ChallengeConfig, multiplier: Int, hasBarcodes: Boolean): List<ChallengeStep> {
-    val m = multiplier.coerceIn(1, 4)
+/** [removal] adds the final wait */
+fun buildSteps(config: ChallengeConfig, hasBarcodes: Boolean, removal: Boolean = false): List<ChallengeStep> {
     val steps = buildList {
-        if (config.mathEnabled) add(ChallengeStep.MathStep(config.mathDifficulty, config.mathCount * m))
-        if (config.textEnabled) add(ChallengeStep.TextStep(config.textLength, config.textCount * m))
-        if (config.stepsEnabled) add(ChallengeStep.WalkStep(config.steps * m))
+        if (config.waitEnabled) add(ChallengeStep.WaitStep(config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES)))
+        if (config.textEnabled) add(ChallengeStep.TextStep(config.textLength, config.textCount))
+        if (config.mathEnabled) add(ChallengeStep.MathStep(config.mathDifficulty, config.mathCount))
+        if (config.stepsEnabled) add(ChallengeStep.WalkStep(config.steps))
         if (config.barcodeEnabled && hasBarcodes) add(ChallengeStep.BarcodeStep)
-        if (config.waitEnabled) {
-            add(ChallengeStep.WaitStep(config.waitMinutes.coerceAtLeast(ChallengeConfig.MIN_WAIT_MINUTES) * m))
-        }
+        // Barcode lost: never a free pass
+        val barcodeLost = isEmpty() && config.barcodeEnabled
+        if (removal || barcodeLost) add(ChallengeStep.WaitStep(ChallengeConfig.REMOVAL_WAIT_MINUTES))
     }
     return steps.ifEmpty { listOf(ChallengeStep.ConfirmStep) }
 }

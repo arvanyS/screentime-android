@@ -1,21 +1,15 @@
 package com.mctech.screentime.ui.settings
 
 import android.app.StatusBarManager
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -25,14 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
 import com.mctech.screentime.ui.components.CheckRow
-import com.mctech.screentime.ui.components.NumberRow
 import kotlinx.coroutines.delay
 import android.content.ComponentName
 import android.graphics.drawable.Icon
@@ -51,7 +41,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
@@ -96,6 +85,7 @@ import com.mctech.screentime.service.QuickTileService
 import com.mctech.screentime.ui.LocalGuard
 import com.mctech.screentime.ui.Routes
 import com.mctech.screentime.ui.components.SectionCard
+import com.mctech.screentime.ui.components.Segmented
 import com.mctech.screentime.ui.components.SwitchRow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -153,29 +143,15 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
 
         item {
             SectionCard(stringResource(R.string.set_appearance), Icons.Rounded.Palette) {
-                ChoiceRow(stringResource(R.string.set_theme)) {
-                    ChoiceButton(s.theme == ThemeMode.SYSTEM, stringResource(R.string.theme_system), { change { it.copy(theme = ThemeMode.SYSTEM) } }) {
-                        Icon(Icons.Rounded.BrightnessAuto, null)
-                    }
-                    ChoiceButton(s.theme == ThemeMode.LIGHT, stringResource(R.string.light), { change { it.copy(theme = ThemeMode.LIGHT) } }) {
-                        Icon(Icons.Rounded.LightMode, null)
-                    }
-                    ChoiceButton(s.theme == ThemeMode.DARK, stringResource(R.string.dark), { change { it.copy(theme = ThemeMode.DARK) } }) {
-                        Icon(Icons.Rounded.DarkMode, null)
-                    }
-                }
-                ChoiceRow(stringResource(R.string.set_language)) {
-                    listOf("" to null, "tr" to "\uD83C\uDDF9\uD83C\uDDF7", "en" to "\uD83C\uDDEC\uD83C\uDDE7").forEach { (tag, flag) ->
-                        val desc = when (tag) { "tr" -> "Türkçe"; "en" -> "English"; else -> stringResource(R.string.lang_system) }
-                        ChoiceButton(s.language == tag, desc, {
-                            change { it.copy(language = tag) }
-                            AppControl.applyLanguage(tag)
-                        }) {
-                            if (flag == null) Icon(Icons.Rounded.Language, null)
-                            else Text(flag, fontSize = 22.sp)
-                        }
-                    }
-                }
+                Segmented(
+                    ThemeMode.entries, s.theme, { stringResource(themeLabel(it)) }, icon = ::themeIcon,
+                ) { mode -> change { it.copy(theme = mode) } }
+            }
+        }
+
+        item {
+            SectionCard(stringResource(R.string.set_barcodes), Icons.Rounded.QrCodeScanner) {
+                SettingsLink(Icons.Rounded.QrCodeScanner, stringResource(R.string.manage_barcodes)) { nav.navigate(Routes.BARCODES) }
             }
         }
 
@@ -192,23 +168,6 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
                 SwitchRow(stringResource(R.string.set_live_countdown), s.liveCountdown, { v -> change { it.copy(liveCountdown = v) } },
                     subtitle = stringResource(R.string.set_live_countdown_hint))
                 SwitchRow(stringResource(R.string.set_launch_warning), s.launchWarning, { v -> change { it.copy(launchWarning = v) } })
-            }
-        }
-
-        item {
-            SectionCard(stringResource(R.string.set_extra_time), Icons.Rounded.AddCircle) {
-                SwitchRow(stringResource(R.string.set_extra_enabled), s.extraTimeEnabled, { v -> change { it.copy(extraTimeEnabled = v) } },
-                    subtitle = stringResource(if (s.extraTimeEnabled) R.string.set_extra_on_hint else R.string.set_extra_off_hint))
-                if (s.extraTimeEnabled) {
-                    NumberRow(stringResource(R.string.set_extra_amount), s.extraTimeMinutes, { v -> change { it.copy(extraTimeMinutes = v) } },
-                        max = 240, min = 1, unit = stringResource(R.string.unit_min), syncKey = rev)
-                    NumberRow(stringResource(R.string.set_extra_max), s.extraTimeDailyMax, { v -> change { it.copy(extraTimeDailyMax = v) } },
-                        max = 50, min = 1, syncKey = rev)
-                    SwitchRow(stringResource(R.string.set_extra_escalate), s.extraTimeEscalate, { v -> change { it.copy(extraTimeEscalate = v) } },
-                        subtitle = stringResource(R.string.set_extra_escalate_hint))
-                }
-                NumberRow(stringResource(R.string.set_launch_grace), s.launchGraceSec, { v -> change { it.copy(launchGraceSec = v) } },
-                    max = 3600, unit = stringResource(R.string.unit_sec), hint = stringResource(R.string.set_launch_grace_hint), syncKey = rev)
             }
         }
 
@@ -251,12 +210,6 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
                 if (!tileAdded && !canRequestTile) {
                     Text(stringResource(R.string.set_tile_manual), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-        }
-
-        item {
-            SectionCard(stringResource(R.string.set_barcodes), Icons.Rounded.QrCodeScanner) {
-                SettingsLink(Icons.Rounded.QrCodeScanner, stringResource(R.string.manage_barcodes)) { nav.navigate(Routes.BARCODES) }
             }
         }
 
@@ -321,10 +274,10 @@ fun SettingsScreen(nav: NavController, modifier: Modifier = Modifier) {
                         }
                         // Loosening import needs the challenge
                         val loosens = runCatching { g.backup.loosens(backup) }.getOrDefault(true)
-                        guard.run(loosens) {
+                        val removes = runCatching { g.backup.removes(backup) }.getOrDefault(true)
+                        guard.run(loosens, removes) {
                             scope.launch {
                                 val result = runCatching { g.backup.apply(backup) }
-                                result.getOrNull()?.let { AppControl.applyLanguage(g.settings.current.language) }
                                 Toast.makeText(
                                     ctx,
                                     result.fold({ ctx.getString(R.string.backup_imported, it) }, { ctx.getString(R.string.backup_invalid) }),
@@ -351,26 +304,16 @@ private fun SettingsLink(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     )
 }
 
-@Composable
-private fun ChoiceRow(title: String, content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
+private fun themeLabel(mode: ThemeMode) = when (mode) {
+    ThemeMode.SYSTEM -> R.string.theme_system
+    ThemeMode.LIGHT -> R.string.light
+    ThemeMode.DARK -> R.string.dark
 }
 
-@Composable
-private fun ChoiceButton(selected: Boolean, description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.size(46.dp).semantics { contentDescription = description },
-    ) {
-        Box(contentAlignment = Alignment.Center) { content() }
-    }
+private fun themeIcon(mode: ThemeMode) = when (mode) {
+    ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+    ThemeMode.LIGHT -> Icons.Rounded.LightMode
+    ThemeMode.DARK -> Icons.Rounded.DarkMode
 }
 
 /** Warning thresholds input */
